@@ -1,6 +1,7 @@
 # ── Server ────────────────────────────────────────────────────────────────────
 node_modules/
 dist/
+.wrangler/
 .env
 *.log
 npm-debug.log*
