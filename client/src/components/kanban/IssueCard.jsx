@@ -3,7 +3,7 @@ import { CSS } from '@dnd-kit/utilities';
 import { PriorityBadge, TypeBadge } from '../ui/Badge';
 import Avatar from '../ui/Avatar';
 import { formatDate } from '../../utils/helpers';
-import { Calendar, MessageSquare, Paperclip } from 'lucide-react';
+import { Calendar, MessageSquare } from 'lucide-react';
 
 const IssueCard = ({ issue, onClick }) => {
   const {
@@ -23,7 +23,7 @@ const IssueCard = ({ issue, onClick }) => {
       {...attributes}
       {...listeners}
       className={`kanban-card group ${isDragging ? 'dragging opacity-50 rotate-1' : ''}`}
-      onClick={(e) => {
+      onClick={() => {
         // Don't open modal if dragging
         if (!isDragging) onClick?.(issue);
       }}

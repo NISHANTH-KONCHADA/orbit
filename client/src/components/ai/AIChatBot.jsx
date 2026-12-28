@@ -2,7 +2,6 @@ import { useState, useRef, useEffect } from 'react';
 import { Bot, X, Send, Loader2, Sparkles, Minimize2, Maximize2 } from 'lucide-react';
 import { aiService } from '../../services/aiService';
 import { useProject } from '../../context/ProjectContext';
-import { timeAgo } from '../../utils/helpers';
 import ReactMarkdown from 'react-markdown';
 
 const AIChatBot = () => {

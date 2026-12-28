@@ -42,5 +42,5 @@ export const useSocket = (projectId) => {
     socketRef.current?.emit('issue:drag', { projectId, issueId, toStatus });
   }, [projectId]);
 
-  return { socket: socketRef.current, emitDrag };
+  return { emitDrag };
 };

@@ -4,15 +4,13 @@ import {
   BarChart, Bar, XAxis, YAxis, CartesianGrid,
 } from 'recharts';
 import { useProject } from '../context/ProjectContext';
-import { useAuth } from '../context/AuthContext';
 import { aiService } from '../services/aiService';
 import { actionLabel, timeAgo, statusToPercent } from '../utils/helpers';
-import { PRIORITY, ISSUE_TYPE } from '../utils/constants';
+import { PRIORITY } from '../utils/constants';
 import Avatar from '../components/ui/Avatar';
-import { StatusBadge, PriorityBadge } from '../components/ui/Badge';
 import api from '../services/api';
 import {
-  Loader2, Sparkles, TrendingUp, CheckCircle2, Clock, AlertTriangle,
+  Loader2, Sparkles, CheckCircle2, Clock, AlertTriangle,
   BarChart3, Activity, Zap, X
 } from 'lucide-react';
 import toast from 'react-hot-toast';
@@ -37,8 +35,7 @@ const StatCard = ({ label, value, icon: Icon, color, sub }) => (
 );
 
 const Dashboard = () => {
-  const { user } = useAuth();
-  const { issues, activeProject, loadingIssues } = useProject();
+  const { issues, activeProject } = useProject();
   const [activities, setActivities] = useState([]);
   const [sprintSummary, setSprintSummary] = useState('');
   const [summaryLoading, setSummaryLoading] = useState(false);

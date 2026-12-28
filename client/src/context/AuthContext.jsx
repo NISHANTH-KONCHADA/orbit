@@ -11,12 +11,12 @@ export const AuthProvider = ({ children }) => {
       return stored ? JSON.parse(stored) : null;
     } catch { return null; }
   });
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(() => Boolean(localStorage.getItem('orbit_token')));
 
   // Verify token on mount
   useEffect(() => {
     const token = localStorage.getItem('orbit_token');
-    if (!token) { setLoading(false); return; }
+    if (!token) return;
 
     api.get('/auth/me')
       .then((res) => setUser(res.data.user))
@@ -71,6 +71,7 @@ export const AuthProvider = ({ children }) => {
   );
 };
 
+// eslint-disable-next-line react-refresh/only-export-components
 export const useAuth = () => {
   const ctx = useContext(AuthContext);
   if (!ctx) throw new Error('useAuth must be used within AuthProvider');

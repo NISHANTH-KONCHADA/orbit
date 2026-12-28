@@ -1,6 +1,6 @@
 # Orbit — Client
 
-React + Vite frontend for the Orbit project management application.
+React 19 + Vite 8 frontend for **Orbit — Tasks in Motion**.
 
 ## Setup
 
@@ -8,7 +8,8 @@ React + Vite frontend for the Orbit project management application.
 npm install
 cp .env.example .env
 npm run dev      # http://localhost:5173
-npm run build    # Production build → dist/
+npm run build    # production build → dist/
+npm run lint     # ESLint check
 ```
 
 ## Environment Variables
@@ -18,4 +19,4 @@ VITE_API_URL=http://localhost:5000/api
 VITE_SOCKET_URL=http://localhost:5000
 ```
 
-See the [root README](../README.md) for full setup instructions.
+See the [root README](../README.md) for architecture, API reference, demo accounts, and deployment details.

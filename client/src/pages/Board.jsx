@@ -1,9 +1,8 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useCallback } from 'react';
 import {
   DndContext, DragOverlay, closestCorners,
   PointerSensor, useSensor, useSensors,
 } from '@dnd-kit/core';
-import { arrayMove } from '@dnd-kit/sortable';
 import { useProject } from '../context/ProjectContext';
 import { useSocket } from '../hooks/useSocket';
 import Column from '../components/kanban/Column';

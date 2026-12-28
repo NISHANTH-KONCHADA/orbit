@@ -1,11 +1,8 @@
-import { useState } from 'react';
 import { useProject } from '../../context/ProjectContext';
-import { useAuth } from '../../context/AuthContext';
 import { Moon, Sun, Bell, Search, PanelLeftClose, PanelLeft } from 'lucide-react';
 
 const Navbar = ({ darkMode, toggleDark, onToggleSidebar, sidebarCollapsed }) => {
   const { activeProject } = useProject();
-  const { user } = useAuth();
 
   return (
     <header className="h-14 bg-white dark:bg-gray-900 border-b border-gray-200 dark:border-gray-700

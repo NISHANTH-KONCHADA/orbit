@@ -1,7 +1,6 @@
 import { useState, useEffect } from 'react';
 import Modal from '../ui/Modal';
 import { useProject } from '../../context/ProjectContext';
-import { useAuth } from '../../context/AuthContext';
 import { aiService } from '../../services/aiService';
 import { PRIORITY, ISSUE_TYPE, COLUMNS } from '../../utils/constants';
 import api from '../../services/api';
@@ -10,7 +9,6 @@ import toast from 'react-hot-toast';
 
 const CreateIssueModal = ({ defaultStatus = 'backlog', onClose }) => {
   const { createIssue, activeProject } = useProject();
-  const { user } = useAuth();
   const [form, setForm] = useState({
     title: '', description: '', type: 'task', priority: 'medium',
     status: defaultStatus, assignee: '', labels: '', dueDate: '',

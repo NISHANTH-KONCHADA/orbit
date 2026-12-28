@@ -4,9 +4,9 @@ import { PriorityBadge, TypeBadge, StatusBadge } from '../components/ui/Badge';
 import Avatar from '../components/ui/Avatar';
 import IssueModal from '../components/issue/IssueModal';
 import CreateIssueModal from '../components/issue/CreateIssueModal';
-import { PRIORITY, ISSUE_TYPE, COLUMNS } from '../utils/constants';
+import { PRIORITY, ISSUE_TYPE } from '../utils/constants';
 import { timeAgo } from '../utils/helpers';
-import { Loader2, Filter, Plus, Search, SortAsc } from 'lucide-react';
+import { Loader2, Plus, Search, SortAsc } from 'lucide-react';
 
 const Issues = () => {
   const { issues, loadingIssues, activeProject } = useProject();

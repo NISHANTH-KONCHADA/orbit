@@ -111,7 +111,7 @@ const Login = () => {
             </div>
             <span className="font-bold text-2xl">Orbit</span>
           </div>
-          <h1 className="font-serif italic text-4xl xl:text-5xl font-bold leading-tight mb-4">
+          <h1 className="font-display text-4xl xl:text-5xl font-medium tracking-tight leading-tight mb-4">
             Tasks in Motion.
           </h1>
           <p className="text-orange-100 text-base leading-relaxed max-w-sm">

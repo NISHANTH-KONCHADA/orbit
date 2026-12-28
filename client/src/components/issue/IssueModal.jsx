@@ -9,7 +9,7 @@ import api from '../../services/api';
 import { PRIORITY, ISSUE_TYPE, COLUMNS } from '../../utils/constants';
 import { timeAgo, formatDate } from '../../utils/helpers';
 import {
-  Loader2, Sparkles, Trash2, Edit3, Save, X,
+  Loader2, Trash2, Edit3, Save, X,
   MessageSquare, Calendar, User, Tag, Clock, Wand2
 } from 'lucide-react';
 import toast from 'react-hot-toast';

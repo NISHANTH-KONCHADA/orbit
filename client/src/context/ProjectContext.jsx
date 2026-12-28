@@ -13,26 +13,14 @@ export const ProjectProvider = ({ children }) => {
   const [loadingProjects, setLoadingProjects] = useState(false);
   const [loadingIssues, setLoadingIssues] = useState(false);
 
-  // Load projects when user logs in
-  useEffect(() => {
-    if (user) fetchProjects();
-    else { setProjects([]); setActiveProject(null); setIssues([]); }
-  }, [user]);
-
-  // Load issues when active project changes
-  useEffect(() => {
-    if (activeProject?._id) fetchIssues(activeProject._id);
-    else setIssues([]);
-  }, [activeProject?._id]);
-
   const fetchProjects = useCallback(async () => {
     setLoadingProjects(true);
     try {
       const res = await api.get('/projects');
       setProjects(res.data.projects);
       // Auto-select first project
-      if (res.data.projects.length > 0 && !activeProject) {
-        setActiveProject(res.data.projects[0]);
+      if (res.data.projects.length > 0) {
+        setActiveProject((prev) => prev || res.data.projects[0]);
       }
     } catch (err) {
       console.error('Failed to load projects:', err);
@@ -52,6 +40,34 @@ export const ProjectProvider = ({ children }) => {
       setLoadingIssues(false);
     }
   }, []);
+
+  // Load projects when user logs in
+  useEffect(() => {
+    if (!user) return;
+    let active = true;
+    api.get('/projects')
+      .then((res) => {
+        if (!active) return;
+        setProjects(res.data.projects);
+        if (res.data.projects.length > 0) {
+          setActiveProject((prev) => prev || res.data.projects[0]);
+        }
+      })
+      .catch((err) => console.error('Failed to load projects:', err));
+    return () => { active = false; };
+  }, [user]);
+
+  // Load issues when active project changes
+  useEffect(() => {
+    if (!activeProject?._id) return;
+    let active = true;
+    api.get(`/issues?project=${activeProject._id}`)
+      .then((res) => {
+        if (active) setIssues(res.data.issues);
+      })
+      .catch((err) => console.error('Failed to load issues:', err));
+    return () => { active = false; };
+  }, [activeProject?._id]);
 
   const createProject = useCallback(async (data) => {
     const res = await api.post('/projects', data);
@@ -83,7 +99,7 @@ export const ProjectProvider = ({ children }) => {
     );
     try {
       await api.patch(`/issues/${id}/move`, { status, position });
-    } catch (err) {
+    } catch {
       toast.error('Failed to move issue');
       // Revert
       if (activeProject) fetchIssues(activeProject._id);
@@ -134,6 +150,7 @@ export const ProjectProvider = ({ children }) => {
   );
 };
 
+// eslint-disable-next-line react-refresh/only-export-components
 export const useProject = () => {
   const ctx = useContext(ProjectContext);
   if (!ctx) throw new Error('useProject must be used within ProjectProvider');
