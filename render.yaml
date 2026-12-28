@@ -12,8 +12,12 @@ services:
     envVars:
       - key: NODE_ENV
         value: production
-      - key: MONGO_URI
+      - key: CLOUDFLARE_ACCOUNT_ID
         sync: false   # set in Render dashboard
+      - key: CLOUDFLARE_DATABASE_ID
+        sync: false
+      - key: CLOUDFLARE_API_TOKEN
+        sync: false
       - key: JWT_SECRET
         sync: false
       - key: GEMINI_KEY_1

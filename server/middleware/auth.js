@@ -1,6 +1,7 @@
 const jwt = require('jsonwebtoken');
 const asyncHandler = require('express-async-handler');
-const User = require('../models/User');
+const { queryOne } = require('../db/d1');
+const { formatUser } = require('../db/mappers');
 
 // ── Verify JWT ────────────────────────────────────────────────────────────────
 const protect = asyncHandler(async (req, res, next) => {
@@ -17,22 +18,22 @@ const protect = asyncHandler(async (req, res, next) => {
 
   try {
     const decoded = jwt.verify(token, process.env.JWT_SECRET);
-    req.user = await User.findById(decoded.id).select('-password');
+    const row = await queryOne('SELECT * FROM users WHERE id = ?', [decoded.id]);
 
-    if (!req.user) {
+    if (!row) {
       res.status(401);
       throw new Error('User not found');
     }
 
+    req.user = formatUser(row);
     next();
-  } catch (err) {
+  } catch {
     res.status(401);
     throw new Error('Not authorized — invalid token');
   }
 });
 
 // ── Role-Based Guard ──────────────────────────────────────────────────────────
-// Usage: requireRole('Admin', 'Project Manager')
 const requireRole = (...roles) =>
   asyncHandler(async (req, res, next) => {
     if (!req.user) {

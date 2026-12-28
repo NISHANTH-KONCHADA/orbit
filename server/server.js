@@ -1,22 +1,18 @@
-// ── DNS Fix: use Google DNS so mongodb+srv SRV lookup works ──────────────────
-const dns = require('dns');
-dns.setServers(['8.8.8.8', '8.8.4.4', '1.1.1.1']);
-
 const express = require('express');
 const http = require('http');
 const cors = require('cors');
 const morgan = require('morgan');
 const dotenv = require('dotenv');
-const mongoose = require('mongoose');
 const { Server } = require('socket.io');
 
 dotenv.config();
+
+const { ping } = require('./db/d1');
 
 const app = express();
 const httpServer = http.createServer(app);
 
 // ── Socket.io ────────────────────────────────────────────────────────────────
-// Allow localhost (dev) + production CLIENT_URL (Vercel)
 const PROD_ORIGIN = process.env.CLIENT_URL || '';
 const allowedOrigin = (origin, callback) => {
   if (!origin) return callback(null, true); // server-to-server / curl
@@ -29,7 +25,6 @@ const io = new Server(httpServer, {
   cors: { origin: allowedOrigin, methods: ['GET', 'POST'], credentials: true },
 });
 
-// Make io accessible in route handlers via req.io
 app.use((req, _res, next) => {
   req.io = io;
   next();
@@ -48,7 +43,14 @@ app.use('/api/issues', require('./routes/issues'));
 app.use('/api/ai', require('./routes/ai'));
 
 // Health check
-app.get('/api/health', (_req, res) => res.json({ status: 'ok', timestamp: new Date() }));
+app.get('/api/health', async (_req, res) => {
+  try {
+    const dbOk = await ping();
+    res.json({ status: 'ok', database: dbOk ? 'cloudflare-d1' : 'error', timestamp: new Date() });
+  } catch (err) {
+    res.status(500).json({ status: 'error', message: err.message, timestamp: new Date() });
+  }
+});
 
 // ── Error Handler ─────────────────────────────────────────────────────────────
 app.use(require('./middleware/errorHandler'));
@@ -56,19 +58,18 @@ app.use(require('./middleware/errorHandler'));
 // ── Socket Handler ────────────────────────────────────────────────────────────
 require('./socket/socketHandler')(io);
 
-// ── MongoDB + Server Start ────────────────────────────────────────────────────
+// ── Cloudflare D1 + Server Start ──────────────────────────────────────────────
 const PORT = process.env.PORT || 5000;
 
-mongoose
-  .connect(process.env.MONGO_URI)
+ping()
   .then(() => {
-    console.log('✅ MongoDB Atlas connected');
+    console.log('✅ Cloudflare D1 connected');
     httpServer.listen(PORT, () => {
       console.log(`🚀 Orbit server running on http://localhost:${PORT}`);
     });
   })
   .catch((err) => {
-    console.error('❌ MongoDB connection failed:', err.message);
+    console.error('❌ Cloudflare D1 connection failed:', err.message);
     process.exit(1);
   });
 

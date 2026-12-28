@@ -1,28 +1,105 @@
 const asyncHandler = require('express-async-handler');
-const Issue = require('../models/Issue');
-const Activity = require('../models/Activity');
+const { query, queryOne, execute, newId, nowIso } = require('../db/d1');
+const {
+  ISSUE_SELECT_SQL,
+  formatIssueRow,
+  getIssueById,
+  getCommentsForIssue,
+} = require('../db/mappers');
 
-// ── Helper: log activity ──────────────────────────────────────────────────────
+// ── Helper: log activity (non-critical) ───────────────────────────────────────
 const logActivity = async (userId, projectId, action, issueId = null, meta = {}) => {
   try {
-    await Activity.create({ user: userId, project: projectId, action, issue: issueId, meta });
-  } catch (_) { /* non-critical */ }
+    const now = nowIso();
+    await execute(
+      `INSERT INTO activities (id, user_id, project_id, action, issue_id, meta, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      [newId(), userId, projectId, action, issueId, JSON.stringify(meta), now, now]
+    );
+  } catch {
+    // non-critical
+  }
 };
 
-// ── @GET /api/issues?project=:id ─────────────────────────────────────────────
+// ── Helper: atomic human-readable issue key (e.g. ORB-13) ─────────────────────
+const nextIssueCode = async (projectId) => {
+  const row = await queryOne(
+    'UPDATE projects SET issue_counter = issue_counter + 1 WHERE id = ? RETURNING key, issue_counter',
+    [projectId]
+  );
+  if (!row) {
+    throw new Error('Project not found');
+  }
+  return `${row.key}-${row.issue_counter}`;
+};
+
+// ── Helper: batch-load comments for issue list (prevents N+1) ─────────────────
+const getCommentsByIssueIds = async (issueIds) => {
+  if (!issueIds.length) return new Map();
+  const placeholders = issueIds.map(() => '?').join(', ');
+  const rows = await query(
+    `SELECT c.id, c.issue_id, c.text, c.created_at, c.updated_at,
+            u.id AS user_id, u.name AS user_name, u.avatar_color AS user_avatar_color
+     FROM issue_comments c
+     JOIN users u ON u.id = c.user_id
+     WHERE c.issue_id IN (${placeholders})
+     ORDER BY c.created_at ASC`,
+    issueIds
+  );
+
+  const map = new Map();
+  for (const r of rows) {
+    if (!map.has(r.issue_id)) map.set(r.issue_id, []);
+    map.get(r.issue_id).push({
+      _id: r.id,
+      user: {
+        _id: r.user_id,
+        name: r.user_name,
+        avatarColor: r.user_avatar_color || '#F97316',
+      },
+      text: r.text,
+      createdAt: r.created_at,
+      updatedAt: r.updated_at,
+    });
+  }
+  return map;
+};
+
+// ── @GET /api/issues?project=:id ──────────────────────────────────────────────
 const getIssues = asyncHandler(async (req, res) => {
   const { project, status, priority, type, assignee } = req.query;
-  const filter = {};
-  if (project)  filter.project  = project;
-  if (status)   filter.status   = status;
-  if (priority) filter.priority = priority;
-  if (type)     filter.type     = type;
-  if (assignee) filter.assignee = assignee;
+  const conditions = [];
+  const params = [];
 
-  const issues = await Issue.find(filter)
-    .populate('assignee', 'name avatarColor email')
-    .populate('reporter', 'name avatarColor email')
-    .sort({ status: 1, position: 1, createdAt: -1 });
+  if (project) {
+    conditions.push('i.project_id = ?');
+    params.push(project);
+  }
+  if (status) {
+    conditions.push('i.status = ?');
+    params.push(status);
+  }
+  if (priority) {
+    conditions.push('i.priority = ?');
+    params.push(priority);
+  }
+  if (type) {
+    conditions.push('i.type = ?');
+    params.push(type);
+  }
+  if (assignee) {
+    conditions.push('i.assignee_id = ?');
+    params.push(assignee);
+  }
+
+  const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
+  const rows = await query(
+    `${ISSUE_SELECT_SQL} ${whereClause} ORDER BY i.status ASC, i.position ASC, i.created_at DESC`,
+    params
+  );
+
+  const commentsMap = await getCommentsByIssueIds(rows.map((r) => r.id));
+  const issues = rows.map((r) => formatIssueRow(r, commentsMap.get(r.id) || []));
 
   res.json({ success: true, issues });
 });
@@ -35,33 +112,54 @@ const createIssue = asyncHandler(async (req, res) => {
     estimatedHours, aiGenerated,
   } = req.body;
 
-  const issue = await Issue.create({
-    title, description, acceptanceCriteria, type, priority,
-    status: status || 'backlog', project, assignee,
-    reporter: req.user._id, labels, dueDate, position,
-    estimatedHours, aiGenerated: aiGenerated || false,
-  });
+  if (!title?.trim() || !project) {
+    res.status(400);
+    throw new Error('Title and project are required');
+  }
 
-  await issue.populate([
-    { path: 'assignee', select: 'name avatarColor email' },
-    { path: 'reporter', select: 'name avatarColor email' },
-  ]);
+  const issueCode = await nextIssueCode(project);
+  const id = newId();
+  const now = nowIso();
 
-  await logActivity(req.user._id, project, 'created_issue', issue._id, { title });
+  await execute(
+    `INSERT INTO issues (
+      id, issue_id, title, description, acceptance_criteria,
+      type, priority, status, project_id, assignee_id, reporter_id,
+      labels, due_date, position, estimated_hours, ai_generated,
+      created_at, updated_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    [
+      id,
+      issueCode,
+      title.trim(),
+      description || '',
+      JSON.stringify(Array.isArray(acceptanceCriteria) ? acceptanceCriteria : []),
+      type || 'task',
+      priority || 'medium',
+      status || 'backlog',
+      project,
+      assignee || null,
+      req.user._id,
+      JSON.stringify(Array.isArray(labels) ? labels : []),
+      dueDate || null,
+      Number.isFinite(position) ? position : 0,
+      estimatedHours ?? null,
+      aiGenerated ? 1 : 0,
+      now,
+      now,
+    ]
+  );
 
-  // Real-time broadcast
+  const issue = await getIssueById(id, { includeDetails: true });
+  await logActivity(req.user._id, project, 'created_issue', issue._id, { title: issue.title });
+
   req.io?.to(`project:${project}`).emit('issue:created', issue);
-
   res.status(201).json({ success: true, issue });
 });
 
 // ── @GET /api/issues/:id ──────────────────────────────────────────────────────
 const getIssue = asyncHandler(async (req, res) => {
-  const issue = await Issue.findById(req.params.id)
-    .populate('assignee', 'name avatarColor email role')
-    .populate('reporter', 'name avatarColor email role')
-    .populate('comments.user', 'name avatarColor');
-
+  const issue = await getIssueById(req.params.id, { includeDetails: true });
   if (!issue) {
     res.status(404);
     throw new Error('Issue not found');
@@ -72,80 +170,113 @@ const getIssue = asyncHandler(async (req, res) => {
 
 // ── @PUT /api/issues/:id ──────────────────────────────────────────────────────
 const updateIssue = asyncHandler(async (req, res) => {
-  const {
-    title, description, acceptanceCriteria, type, priority,
-    status, assignee, labels, dueDate, estimatedHours,
-  } = req.body;
-
-  const existing = await Issue.findById(req.params.id);
+  const existing = await queryOne('SELECT * FROM issues WHERE id = ?', [req.params.id]);
   if (!existing) {
     res.status(404);
     throw new Error('Issue not found');
   }
 
-  // Track status change in history
-  const historyEntry =
-    status && status !== existing.status
-      ? { from: existing.status, to: status, changedBy: req.user._id }
-      : null;
-
-  const update = {
+  const {
     title, description, acceptanceCriteria, type, priority,
     status, assignee, labels, dueDate, estimatedHours,
-  };
-  if (historyEntry) update.$push = { history: historyEntry };
+  } = req.body;
 
-  const issue = await Issue.findByIdAndUpdate(req.params.id, update, { new: true })
-    .populate('assignee', 'name avatarColor email')
-    .populate('reporter', 'name avatarColor email')
-    .populate('comments.user', 'name avatarColor');
+  const nextStatus = status !== undefined ? status : existing.status;
+  const statusChanged = nextStatus !== existing.status;
+  const now = nowIso();
 
-  if (historyEntry) {
-    await logActivity(req.user._id, existing.project, 'moved_issue', issue._id, {
-      from: historyEntry.from, to: historyEntry.to,
+  await execute(
+    `UPDATE issues
+     SET title = ?, description = ?, acceptance_criteria = ?,
+         type = ?, priority = ?, status = ?, assignee_id = ?,
+         labels = ?, due_date = ?, estimated_hours = ?, updated_at = ?
+     WHERE id = ?`,
+    [
+      title !== undefined ? title : existing.title,
+      description !== undefined ? description : existing.description,
+      acceptanceCriteria !== undefined
+        ? JSON.stringify(Array.isArray(acceptanceCriteria) ? acceptanceCriteria : [])
+        : existing.acceptance_criteria,
+      type !== undefined ? type : existing.type,
+      priority !== undefined ? priority : existing.priority,
+      nextStatus,
+      assignee !== undefined ? (assignee || null) : existing.assignee_id,
+      labels !== undefined
+        ? JSON.stringify(Array.isArray(labels) ? labels : [])
+        : existing.labels,
+      dueDate !== undefined ? (dueDate || null) : existing.due_date,
+      estimatedHours !== undefined ? (estimatedHours ?? null) : existing.estimated_hours,
+      now,
+      req.params.id,
+    ]
+  );
+
+  if (statusChanged) {
+    await execute(
+      `INSERT INTO issue_history (id, issue_id, from_status, to_status, changed_by, changed_at)
+       VALUES (?, ?, ?, ?, ?, ?)`,
+      [newId(), req.params.id, existing.status, nextStatus, req.user._id, now]
+    );
+  }
+
+  const issue = await getIssueById(req.params.id, { includeDetails: true });
+
+  if (statusChanged) {
+    await logActivity(req.user._id, existing.project_id, 'moved_issue', issue._id, {
+      from: existing.status,
+      to: nextStatus,
     });
-    req.io?.to(`project:${existing.project}`).emit('issue:moved', {
-      issueId: issue._id, from: historyEntry.from, to: historyEntry.to, issue,
+    req.io?.to(`project:${existing.project_id}`).emit('issue:moved', {
+      issueId: issue._id,
+      from: existing.status,
+      to: nextStatus,
+      issue,
     });
   } else {
-    req.io?.to(`project:${existing.project}`).emit('issue:updated', issue);
+    req.io?.to(`project:${existing.project_id}`).emit('issue:updated', issue);
   }
 
   res.json({ success: true, issue });
 });
 
 // ── @PATCH /api/issues/:id/move ───────────────────────────────────────────────
-// Lightweight endpoint for drag-drop (just update status + position)
 const moveIssue = asyncHandler(async (req, res) => {
   const { status, position } = req.body;
-
-  const existing = await Issue.findById(req.params.id);
+  const existing = await queryOne('SELECT * FROM issues WHERE id = ?', [req.params.id]);
   if (!existing) {
     res.status(404);
     throw new Error('Issue not found');
   }
 
   const wasStatus = existing.status;
-  const issue = await Issue.findByIdAndUpdate(
-    req.params.id,
-    {
-      status,
-      position,
-      $push: wasStatus !== status
-        ? { history: { from: wasStatus, to: status, changedBy: req.user._id } }
-        : undefined,
-    },
-    { new: true }
-  ).populate('assignee', 'name avatarColor');
+  const nextStatus = status !== undefined ? status : wasStatus;
+  const nextPos = position !== undefined ? position : existing.position;
+  const now = nowIso();
 
-  if (wasStatus !== status) {
-    await logActivity(req.user._id, existing.project, 'moved_issue', issue._id, {
-      from: wasStatus, to: status,
+  await execute(
+    'UPDATE issues SET status = ?, position = ?, updated_at = ? WHERE id = ?',
+    [nextStatus, nextPos, now, req.params.id]
+  );
+
+  if (wasStatus !== nextStatus) {
+    await execute(
+      `INSERT INTO issue_history (id, issue_id, from_status, to_status, changed_by, changed_at)
+       VALUES (?, ?, ?, ?, ?, ?)`,
+      [newId(), req.params.id, wasStatus, nextStatus, req.user._id, now]
+    );
+    await logActivity(req.user._id, existing.project_id, 'moved_issue', existing.id, {
+      from: wasStatus,
+      to: nextStatus,
     });
   }
 
-  req.io?.to(`project:${existing.project}`).emit('issue:moved', {
-    issueId: issue._id, from: wasStatus, to: status, issue,
+  const issue = await getIssueById(req.params.id, { includeDetails: true });
+
+  req.io?.to(`project:${existing.project_id}`).emit('issue:moved', {
+    issueId: issue._id,
+    from: wasStatus,
+    to: nextStatus,
+    issue,
   });
 
   res.json({ success: true, issue });
@@ -153,20 +284,20 @@ const moveIssue = asyncHandler(async (req, res) => {
 
 // ── @DELETE /api/issues/:id ───────────────────────────────────────────────────
 const deleteIssue = asyncHandler(async (req, res) => {
-  const issue = await Issue.findById(req.params.id);
-  if (!issue) {
+  const existing = await queryOne('SELECT id, project_id, title FROM issues WHERE id = ?', [req.params.id]);
+  if (!existing) {
     res.status(404);
     throw new Error('Issue not found');
   }
 
-  await issue.deleteOne();
-  await logActivity(req.user._id, issue.project, 'deleted_issue', null, { title: issue.title });
-  req.io?.to(`project:${issue.project}`).emit('issue:deleted', { issueId: req.params.id });
+  await execute('DELETE FROM issues WHERE id = ?', [req.params.id]);
+  await logActivity(req.user._id, existing.project_id, 'deleted_issue', null, { title: existing.title });
+  req.io?.to(`project:${existing.project_id}`).emit('issue:deleted', { issueId: req.params.id });
 
   res.json({ success: true, message: 'Issue deleted' });
 });
 
-// ── @POST /api/issues/:id/comments ───────────────────────────────────────────
+// ── @POST /api/issues/:id/comments ────────────────────────────────────────────
 const addComment = asyncHandler(async (req, res) => {
   const { text } = req.body;
   if (!text?.trim()) {
@@ -174,37 +305,46 @@ const addComment = asyncHandler(async (req, res) => {
     throw new Error('Comment text is required');
   }
 
-  const issue = await Issue.findByIdAndUpdate(
-    req.params.id,
-    { $push: { comments: { user: req.user._id, text: text.trim() } } },
-    { new: true }
-  ).populate('comments.user', 'name avatarColor');
-
-  if (!issue) {
+  const existing = await queryOne('SELECT id, project_id FROM issues WHERE id = ?', [req.params.id]);
+  if (!existing) {
     res.status(404);
     throw new Error('Issue not found');
   }
 
-  await logActivity(req.user._id, issue.project, 'commented', issue._id, { text: text.slice(0, 50) });
-  req.io?.to(`project:${issue.project}`).emit('issue:commented', { issueId: issue._id, issue });
+  const now = nowIso();
+  await execute(
+    `INSERT INTO issue_comments (id, issue_id, user_id, text, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?)`,
+    [newId(), req.params.id, req.user._id, text.trim(), now, now]
+  );
+
+  const issue = await getIssueById(req.params.id, { includeDetails: true });
+  await logActivity(req.user._id, existing.project_id, 'commented', existing.id, {
+    text: text.trim().slice(0, 50),
+  });
+  req.io?.to(`project:${existing.project_id}`).emit('issue:commented', {
+    issueId: issue._id,
+    issue,
+  });
 
   res.json({ success: true, comments: issue.comments });
 });
 
 // ── @DELETE /api/issues/:id/comments/:commentId ───────────────────────────────
 const deleteComment = asyncHandler(async (req, res) => {
-  const issue = await Issue.findByIdAndUpdate(
-    req.params.id,
-    { $pull: { comments: { _id: req.params.commentId } } },
-    { new: true }
-  ).populate('comments.user', 'name avatarColor');
-
-  if (!issue) {
+  const existing = await queryOne('SELECT id FROM issues WHERE id = ?', [req.params.id]);
+  if (!existing) {
     res.status(404);
     throw new Error('Issue not found');
   }
 
-  res.json({ success: true, comments: issue.comments });
+  await execute(
+    'DELETE FROM issue_comments WHERE id = ? AND issue_id = ?',
+    [req.params.commentId, req.params.id]
+  );
+
+  const comments = await getCommentsForIssue(req.params.id);
+  res.json({ success: true, comments });
 });
 
 module.exports = {

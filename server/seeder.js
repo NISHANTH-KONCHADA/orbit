@@ -1,25 +1,20 @@
-// ── DNS Fix: use Google DNS so mongodb+srv SRV lookup works ──────────────────
-const dns = require('dns');
-dns.setServers(['8.8.8.8', '8.8.4.4', '1.1.1.1']);
-
 /**
- * Seeder — populates MongoDB with demo users, a project, and sample issues.
- * Run: node seeder.js
+ * Seeder — populates Cloudflare D1 with demo users, a project, and sample issues.
+ * Run:   npm run seed
  * Clear: node seeder.js --clear
  */
 require('dotenv').config();
-const mongoose = require('mongoose');
-const User = require('./models/User');
-const Project = require('./models/Project');
-const Issue = require('./models/Issue');
-const Activity = require('./models/Activity');
+const fs = require('fs');
+const path = require('path');
+const bcrypt = require('bcryptjs');
+const { execute, executeScript, ping, queryOne, newId, nowIso } = require('./db/d1');
 
 const CLEAR = process.argv.includes('--clear');
 
 const DEMO_USERS = [
-  { name: 'Alex Admin', email: 'admin@orbit.dev', password: 'orbit123', role: 'Admin', avatarColor: '#F97316' },
-  { name: 'Priya PM', email: 'pm@orbit.dev', password: 'orbit123', role: 'Project Manager', avatarColor: '#8B5CF6' },
-  { name: 'Dev Developer', email: 'dev@orbit.dev', password: 'orbit123', role: 'Developer', avatarColor: '#06B6D4' },
+  { name: 'Alex Admin', email: 'admin@orbit.dev', role: 'Admin', avatarColor: '#F97316' },
+  { name: 'Priya PM', email: 'pm@orbit.dev', role: 'Project Manager', avatarColor: '#8B5CF6' },
+  { name: 'Dev Developer', email: 'dev@orbit.dev', role: 'Developer', avatarColor: '#06B6D4' },
 ];
 
 const SAMPLE_ISSUES = [
@@ -27,7 +22,7 @@ const SAMPLE_ISSUES = [
   { title: 'Design system tokens', type: 'task', priority: 'medium', status: 'done', description: 'Define color tokens, typography, spacing in Tailwind config.' },
   { title: 'JWT auth flow broken on mobile', type: 'bug', priority: 'critical', status: 'in-progress', description: 'Token is not persisted in localStorage on iOS Safari. Needs investigation.' },
   { title: 'Implement drag-and-drop kanban', type: 'feature', priority: 'high', status: 'in-progress', description: 'Use @dnd-kit to enable dragging cards between columns with optimistic updates.' },
-  { title: 'Add Google Gemini AI assistant', type: 'feature', priority: 'high', status: 'todo', description: 'Integrate floating chatbot with project context awareness using Gemini 1.5 Flash.' },
+  { title: 'Add Google Gemini AI assistant', type: 'feature', priority: 'high', status: 'todo', description: 'Integrate floating chatbot with project context awareness using Gemini.' },
   { title: 'Sprint summary dashboard widget', type: 'feature', priority: 'medium', status: 'todo', description: 'Show sprint progress bar and completion stats on dashboard.' },
   { title: 'Dark mode toggle', type: 'feature', priority: 'low', status: 'todo', description: 'Implement dark mode using Tailwind class strategy with localStorage persistence.' },
   { title: 'Role-based access control', type: 'task', priority: 'high', status: 'review', description: 'Ensure Admin/PM/Developer roles restrict UI elements and API endpoints correctly.' },
@@ -38,76 +33,126 @@ const SAMPLE_ISSUES = [
 ];
 
 async function seed() {
-  console.log('🔌 Connecting to MongoDB Atlas...');
-  await mongoose.connect(process.env.MONGO_URI);
-  console.log('✅ Connected to MongoDB Atlas');
+  console.log('🔌 Connecting to Cloudflare D1...');
+  await ping();
+  console.log('✅ Connected to Cloudflare D1');
+
+  // Ensure schema exists before seeding/clearing
+  const schemaSql = fs.readFileSync(path.join(__dirname, 'db', 'schema.sql'), 'utf8');
+  await executeScript(schemaSql);
 
   if (CLEAR) {
-    await Promise.all([User.deleteMany({}), Project.deleteMany({}), Issue.deleteMany({}), Activity.deleteMany({})]);
+    await execute('DELETE FROM activities');
+    await execute('DELETE FROM issue_history');
+    await execute('DELETE FROM issue_comments');
+    await execute('DELETE FROM issues');
+    await execute('DELETE FROM project_members');
+    await execute('DELETE FROM projects');
+    await execute('DELETE FROM users');
     console.log('🗑️  Database cleared');
     process.exit(0);
   }
 
-  // Check if already seeded
-  const existingAdmin = await User.findOne({ email: 'admin@orbit.dev' });
+  const existingAdmin = await queryOne('SELECT id FROM users WHERE email = ?', ['admin@orbit.dev']);
   if (existingAdmin) {
     console.log('⚠️  Demo data already seeded. Run with --clear to reset.');
     process.exit(0);
   }
 
-  // Create users one-by-one so the pre-save bcrypt hook fires on each
-  const admin = await User.create(DEMO_USERS[0]);
-  const pm    = await User.create(DEMO_USERS[1]);
-  const dev   = await User.create(DEMO_USERS[2]);
-  const users = [admin, pm, dev];
-  console.log(`👤 Created ${users.length} demo users (passwords hashed ✅)`);
+  const now = nowIso();
+  const hashedPassword = await bcrypt.hash('orbit123', 12);
+  const userIds = [];
+
+  for (const u of DEMO_USERS) {
+    const id = newId();
+    userIds.push(id);
+    await execute(
+      `INSERT INTO users (id, name, email, password, role, avatar, avatar_color, is_active, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, '', ?, 1, ?, ?)`,
+      [id, u.name, u.email, hashedPassword, u.role, u.avatarColor, now, now]
+    );
+  }
+  const [adminId, pmId, devId] = userIds;
+  console.log(`👤 Created ${userIds.length} demo users (passwords hashed ✅)`);
 
   // Create project
-  const project = await Project.create({
-    name: 'Orbit — Tasks in Motion',
-    description: 'Full-stack MERN project management app inspired by Jira',
-    key: 'ORB',
-    owner: admin._id,
-    icon: '🚀',
-    color: '#F97316',
-    members: [
-      { user: admin._id, role: 'Admin' },
-      { user: pm._id, role: 'Project Manager' },
-      { user: dev._id, role: 'Developer' },
-    ],
-    currentSprint: {
-      name: 'Sprint 1 — Foundation',
-      startDate: new Date(),
-      endDate: new Date(Date.now() + 14 * 24 * 60 * 60 * 1000),
-    },
-  });
+  const projectId = newId();
+  const sprintEnd = new Date(Date.now() + 14 * 24 * 60 * 60 * 1000).toISOString();
 
-  await User.updateMany({ _id: { $in: [admin._id, pm._id, dev._id] } }, { $push: { projects: project._id } });
-  console.log(`📁 Created project: ${project.name}`);
+  await execute(
+    `INSERT INTO projects (
+      id, name, description, key, owner_id, status,
+      sprint_name, sprint_start_date, sprint_end_date,
+      icon, color, issue_counter, created_at, updated_at
+    ) VALUES (?, ?, ?, 'ORB', ?, 'active', 'Sprint 1 — Foundation', ?, ?, '🚀', '#F97316', ?, ?, ?)`,
+    [
+      projectId,
+      'Orbit — Tasks in Motion',
+      'Full-stack project management app powered by Cloudflare D1 and Gemini AI',
+      adminId,
+      now,
+      sprintEnd,
+      SAMPLE_ISSUES.length,
+      now,
+      now,
+    ]
+  );
 
-  // Create issues
-  const assignees = [admin._id, pm._id, dev._id, null];
+  await execute('INSERT INTO project_members (project_id, user_id, role) VALUES (?, ?, ?)', [projectId, adminId, 'Admin']);
+  await execute('INSERT INTO project_members (project_id, user_id, role) VALUES (?, ?, ?)', [projectId, pmId, 'Project Manager']);
+  await execute('INSERT INTO project_members (project_id, user_id, role) VALUES (?, ?, ?)', [projectId, devId, 'Developer']);
+  console.log('📁 Created project: Orbit — Tasks in Motion');
+
+  // Create sample issues
+  const assignees = [adminId, pmId, devId, null];
   for (let i = 0; i < SAMPLE_ISSUES.length; i++) {
     const data = SAMPLE_ISSUES[i];
-    await Issue.create({
-      ...data,
-      project: project._id,
-      reporter: admin._id,
-      assignee: assignees[i % assignees.length],
-      position: i,
-      labels: data.type === 'bug' ? ['bug', 'needs-investigation'] : [data.type],
-      dueDate: i % 3 === 0 ? new Date(Date.now() + (i + 1) * 3 * 24 * 60 * 60 * 1000) : null,
-    });
+    const labels = data.type === 'bug' ? ['bug', 'needs-investigation'] : [data.type];
+    const dueDate = i % 3 === 0 ? new Date(Date.now() + (i + 1) * 3 * 24 * 60 * 60 * 1000).toISOString() : null;
+
+    await execute(
+      `INSERT INTO issues (
+        id, issue_id, title, description, acceptance_criteria,
+        type, priority, status, project_id, assignee_id, reporter_id,
+        labels, due_date, position, estimated_hours, ai_generated,
+        created_at, updated_at
+      ) VALUES (?, ?, ?, ?, '[]', ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, 0, ?, ?)`,
+      [
+        newId(),
+        `ORB-${i + 1}`,
+        data.title,
+        data.description,
+        data.type,
+        data.priority,
+        data.status,
+        projectId,
+        assignees[i % assignees.length],
+        adminId,
+        JSON.stringify(labels),
+        dueDate,
+        i,
+        now,
+        now,
+      ]
+    );
   }
   console.log(`🎫 Created ${SAMPLE_ISSUES.length} sample issues`);
 
-  // Seed activity
-  await Activity.create([
-    { user: admin._id, project: project._id, action: 'created_project', meta: { name: project.name } },
-    { user: pm._id, project: project._id, action: 'moved_issue', meta: { from: 'todo', to: 'in-progress', title: 'Implement drag-and-drop kanban' } },
-    { user: dev._id, project: project._id, action: 'commented', meta: { text: 'Working on the mobile fix now' } },
-    { user: admin._id, project: project._id, action: 'moved_issue', meta: { from: 'in-progress', to: 'done', title: 'Set up CI/CD pipeline' } },
-  ]);
+  // Seed activities
+  const activities = [
+    { userId: adminId, action: 'created_project', meta: { name: 'Orbit — Tasks in Motion' } },
+    { userId: pmId, action: 'moved_issue', meta: { from: 'todo', to: 'in-progress', title: 'Implement drag-and-drop kanban' } },
+    { userId: devId, action: 'commented', meta: { text: 'Working on the mobile fix now' } },
+    { userId: adminId, action: 'moved_issue', meta: { from: 'in-progress', to: 'done', title: 'Set up CI/CD pipeline' } },
+  ];
+
+  for (const act of activities) {
+    await execute(
+      `INSERT INTO activities (id, user_id, project_id, action, issue_id, meta, created_at, updated_at)
+       VALUES (?, ?, ?, ?, NULL, ?, ?, ?)`,
+      [newId(), act.userId, projectId, act.action, JSON.stringify(act.meta), now, now]
+    );
+  }
   console.log('📊 Created activity entries');
 
   console.log('\n🎉 Seeding complete!');
