@@ -19,7 +19,7 @@
 Orbit brings sprint planning, Kanban tracking, team roles, and Gemini AI into one calm workspace. It ships with a minimal full-viewport dark glass landing page, instant one-click demo access, real-time board synchronization over Socket.io, serverless SQL persistence on **Cloudflare D1**, and automatic Gemini API key + model rotation.
 
 ### Key Features
-- **Minimal Landing Experience** — Full-viewport dark glass hero with ambient motion, live local clock, and an interactive preview modal for one-click demo access (`Admin`, `Project Manager`, `Developer`).
+- **Minimal Landing Experience** — Full-viewport dark hero with ambient video motion, live local clock, and direct navigation to the workspace (`Dashboard`, `Board`, `Issues`).
 - **Kanban Board** — 5 columns (`Backlog`, `To Do`, `In Progress`, `Review`, `Done`) with `@dnd-kit` drag-and-drop and live Socket.io updates.
 - **Issue Management** — Bugs, features, tasks, and stories with atomic issue keys (`ORB-1`, `ORB-2`, ...), priorities, assignees, labels, due dates, inline editing, status history, and comment threads.
 - **Dashboard & Analytics** — Sprint progress, status donut chart, priority bar chart, live activity feed, and AI-generated sprint summaries.
@@ -219,7 +219,7 @@ node seeder.js --clear && npm run seed
 
 ## Demo Credentials
 
-All demo accounts share password **`orbit123`** (also accessible with one click from the landing page's **Watch Demo** modal or the `/login` page):
+All demo accounts share password **`orbit123`** (available for one-click sign-in on `/login`):
 
 | Role | Email |
 |------|-------|
