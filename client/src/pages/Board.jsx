@@ -1,8 +1,13 @@
 import { useState, useCallback } from 'react';
 import {
-  DndContext, DragOverlay, closestCorners,
-  PointerSensor, useSensor, useSensors,
+  DndContext,
+  DragOverlay,
+  closestCorners,
+  PointerSensor,
+  useSensor,
+  useSensors,
 } from '@dnd-kit/core';
+import { Loader2, Plus, RefreshCw } from 'lucide-react';
 import { useProject } from '../context/ProjectContext';
 import { useSocket } from '../hooks/useSocket';
 import Column from '../components/kanban/Column';
@@ -11,14 +16,13 @@ import IssueModal from '../components/issue/IssueModal';
 import CreateIssueModal from '../components/issue/CreateIssueModal';
 import { COLUMNS } from '../utils/constants';
 import { groupByStatus } from '../utils/helpers';
-import { Loader2, RefreshCw } from 'lucide-react';
 
 const Board = () => {
   const { issues, loadingIssues, activeProject, moveIssue, fetchIssues } = useProject();
   const { emitDrag } = useSocket(activeProject?._id);
 
-  const [activeIssue, setActiveIssue] = useState(null); // dragging
-  const [selectedIssue, setSelectedIssue] = useState(null); // modal
+  const [activeIssue, setActiveIssue] = useState(null);
+  const [selectedIssue, setSelectedIssue] = useState(null);
   const [createForStatus, setCreateForStatus] = useState(null);
 
   const sensors = useSensors(
@@ -32,72 +36,83 @@ const Board = () => {
     setActiveIssue(issue || null);
   };
 
-  const handleDragEnd = useCallback(({ active, over }) => {
-    setActiveIssue(null);
-    if (!over) return;
+  const handleDragEnd = useCallback(
+    ({ active, over }) => {
+      setActiveIssue(null);
+      if (!over) return;
 
-    const overId = over.id;
-    const issue = issues.find((i) => i._id === active.id);
-    if (!issue) return;
+      const overId = over.id;
+      const issue = issues.find((i) => i._id === active.id);
+      if (!issue) return;
 
-    // Determine target column
-    const targetColumn = COLUMNS.find((c) => c.id === overId)
-      ? overId
-      : issues.find((i) => i._id === overId)?.status;
+      const targetColumn = COLUMNS.find((c) => c.id === overId)
+        ? overId
+        : issues.find((i) => i._id === overId)?.status;
 
-    if (!targetColumn || targetColumn === issue.status) return;
+      if (!targetColumn || targetColumn === issue.status) return;
 
-    const targetIssues = grouped[targetColumn] || [];
-    const newPosition = targetIssues.length;
-
-    moveIssue(issue._id, targetColumn, newPosition);
-    emitDrag(issue._id, targetColumn);
-  }, [issues, grouped, moveIssue, emitDrag]);
+      const targetIssues = grouped[targetColumn] || [];
+      moveIssue(issue._id, targetColumn, targetIssues.length);
+      emitDrag(issue._id, targetColumn);
+    },
+    [issues, grouped, moveIssue, emitDrag]
+  );
 
   if (!activeProject) {
     return (
-      <div className="flex flex-col items-center justify-center h-full gap-4 text-gray-400">
-        <p className="text-lg font-medium">No project selected</p>
-        <p className="text-sm">Select a project from the sidebar to view the board</p>
+      <div className="flex flex-col items-center justify-center h-full px-6 text-center">
+        <p className="font-display text-lg font-medium text-[#0C0C0E] dark:text-white">
+          No project selected
+        </p>
+        <p className="text-[13.5px] text-zinc-500 dark:text-zinc-400 mt-1">
+          Select a project from the sidebar to open its board.
+        </p>
       </div>
     );
   }
 
   return (
     <div className="h-full flex flex-col">
-      {/* Board header */}
-      <div className="flex items-center justify-between px-6 py-4 border-b border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 shrink-0">
-        <div>
-          <h1 className="text-lg font-bold text-gray-900 dark:text-white">
-            {activeProject.icon} Board
+      {/* Header bar */}
+      <div className="flex items-center justify-between px-5 sm:px-6 py-3.5 border-b border-[#E4E4E7] dark:border-[#222227] bg-white dark:bg-[#111114] shrink-0">
+        <div className="flex items-baseline gap-3 min-w-0">
+          <h1 className="font-display text-lg font-medium text-[#0C0C0E] dark:text-white">
+            Board
           </h1>
-          <p className="text-xs text-gray-400 mt-0.5">{activeProject.currentSprint?.name} · {issues.length} issues</p>
+          <span className="text-xs text-zinc-500 dark:text-zinc-400 truncate tabular-nums">
+            {issues.length} {issues.length === 1 ? 'issue' : 'issues'}
+          </span>
         </div>
+
         <div className="flex items-center gap-2">
           <button
+            type="button"
             onClick={() => fetchIssues(activeProject._id)}
-            className="btn-ghost btn-sm"
-            title="Refresh"
+            className="btn-secondary btn-sm px-2"
+            title="Refresh board"
+            aria-label="Refresh board"
           >
-            <RefreshCw size={14} />
+            <RefreshCw size={13} />
           </button>
           <button
+            type="button"
             onClick={() => setCreateForStatus('backlog')}
             className="btn-primary btn-sm"
           >
-            + Create Issue
+            <Plus size={14} />
+            Create issue
           </button>
         </div>
       </div>
 
-      {/* Kanban columns */}
+      {/* Columns */}
       {loadingIssues ? (
         <div className="flex-1 flex items-center justify-center">
-          <Loader2 size={32} className="animate-spin text-orbit-500" />
+          <Loader2 size={24} className="animate-spin text-[#F97316]" />
         </div>
       ) : (
         <div className="flex-1 overflow-x-auto overflow-y-hidden">
-          <div className="flex gap-4 p-6 h-full">
+          <div className="flex gap-4 p-5 sm:p-6 h-full min-w-max">
             <DndContext
               sensors={sensors}
               collisionDetection={closestCorners}
@@ -114,10 +129,9 @@ const Board = () => {
                 />
               ))}
 
-              {/* Drag overlay — shows ghost card while dragging */}
               <DragOverlay>
                 {activeIssue && (
-                  <div className="rotate-2 opacity-90 shadow-xl">
+                  <div className="w-[272px] shadow-xl">
                     <IssueCard issue={activeIssue} />
                   </div>
                 )}
@@ -127,7 +141,6 @@ const Board = () => {
         </div>
       )}
 
-      {/* Issue detail modal */}
       {selectedIssue && (
         <IssueModal
           issue={selectedIssue}
@@ -136,7 +149,6 @@ const Board = () => {
         />
       )}
 
-      {/* Create issue modal */}
       {createForStatus && (
         <CreateIssueModal
           defaultStatus={createForStatus}

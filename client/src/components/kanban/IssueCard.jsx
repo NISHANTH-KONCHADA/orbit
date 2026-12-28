@@ -1,15 +1,13 @@
 import { useSortable } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
+import { Calendar, MessageSquare, Sparkles } from 'lucide-react';
 import { PriorityBadge, TypeBadge } from '../ui/Badge';
 import Avatar from '../ui/Avatar';
 import { formatDate } from '../../utils/helpers';
-import { Calendar, MessageSquare } from 'lucide-react';
 
 const IssueCard = ({ issue, onClick }) => {
-  const {
-    attributes, listeners, setNodeRef,
-    transform, transition, isDragging,
-  } = useSortable({ id: issue._id });
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging } =
+    useSortable({ id: issue._id });
 
   const style = {
     transform: CSS.Transform.toString(transform),
@@ -22,50 +20,45 @@ const IssueCard = ({ issue, onClick }) => {
       style={style}
       {...attributes}
       {...listeners}
-      className={`kanban-card group ${isDragging ? 'dragging opacity-50 rotate-1' : ''}`}
+      className={`kanban-card group ${isDragging ? 'dragging' : ''}`}
       onClick={() => {
-        // Don't open modal if dragging
         if (!isDragging) onClick?.(issue);
       }}
     >
-      {/* Type + Priority row */}
-      <div className="flex items-center gap-1.5 mb-2">
-        <TypeBadge type={issue.type} />
-        <PriorityBadge priority={issue.priority} />
+      {/* Top row: key + AI marker */}
+      <div className="flex items-center justify-between gap-2 mb-1.5">
+        <span className="text-[11.5px] text-zinc-400 tabular-nums">{issue.issueId}</span>
         {issue.aiGenerated && (
-          <span className="badge badge-purple text-[10px] ml-auto">✨ AI</span>
+          <span className="inline-flex items-center gap-1 text-[11px] text-zinc-500 dark:text-zinc-400">
+            <Sparkles size={11} className="text-[#F97316]" />
+            AI
+          </span>
         )}
       </div>
 
-      {/* Issue ID + Title */}
-      <p className="text-[10px] font-mono text-gray-400 mb-1">{issue.issueId}</p>
-      <h4 className="text-sm font-medium text-gray-900 dark:text-white leading-snug mb-3 line-clamp-2 group-hover:text-orbit-600 dark:group-hover:text-orbit-400 transition-colors">
+      {/* Title */}
+      <h3 className="font-landing text-[13.5px] font-medium text-[#0C0C0E] dark:text-zinc-100 leading-snug mb-2.5 line-clamp-2">
         {issue.title}
-      </h4>
+      </h3>
 
-      {/* Labels */}
-      {issue.labels?.length > 0 && (
-        <div className="flex flex-wrap gap-1 mb-2">
-          {issue.labels.slice(0, 3).map((lbl) => (
-            <span key={lbl} className="text-[10px] px-1.5 py-0.5 rounded bg-gray-100 dark:bg-gray-700 text-gray-500 dark:text-gray-400">
-              {lbl}
-            </span>
-          ))}
-        </div>
-      )}
+      {/* Type + priority */}
+      <div className="flex items-center gap-3 mb-3">
+        <TypeBadge type={issue.type} />
+        <PriorityBadge priority={issue.priority} />
+      </div>
 
-      {/* Bottom row: due date + comments + assignee */}
-      <div className="flex items-center justify-between gap-2 pt-2 border-t border-gray-100 dark:border-gray-700">
-        <div className="flex items-center gap-2 text-gray-400">
+      {/* Footer: date/comments + assignee */}
+      <div className="flex items-center justify-between gap-2 pt-2.5 border-t border-[#E4E4E7] dark:border-[#242429]">
+        <div className="flex items-center gap-2.5 text-[11.5px] text-zinc-400">
           {issue.dueDate && (
-            <span className="flex items-center gap-0.5 text-[10px]">
-              <Calendar size={10} />
+            <span className="inline-flex items-center gap-1 tabular-nums">
+              <Calendar size={11} />
               {formatDate(issue.dueDate)}
             </span>
           )}
           {issue.comments?.length > 0 && (
-            <span className="flex items-center gap-0.5 text-[10px]">
-              <MessageSquare size={10} />
+            <span className="inline-flex items-center gap-1 tabular-nums">
+              <MessageSquare size={11} />
               {issue.comments.length}
             </span>
           )}
@@ -79,9 +72,10 @@ const IssueCard = ({ issue, onClick }) => {
             title={`Assigned to ${issue.assignee.name}`}
           />
         ) : (
-          <div className="w-6 h-6 rounded-full border-2 border-dashed border-gray-300 dark:border-gray-600 flex items-center justify-center" title="Unassigned">
-            <span className="text-[8px] text-gray-300">?</span>
-          </div>
+          <span
+            className="w-6 h-6 rounded-full border border-dashed border-zinc-300 dark:border-zinc-700"
+            title="Unassigned"
+          />
         )}
       </div>
     </div>

@@ -3,36 +3,30 @@ import {
   PieChart, Pie, Cell, ResponsiveContainer, Tooltip,
   BarChart, Bar, XAxis, YAxis, CartesianGrid,
 } from 'recharts';
+import { Loader2, Sparkles, X } from 'lucide-react';
+import toast from 'react-hot-toast';
+import ReactMarkdown from 'react-markdown';
 import { useProject } from '../context/ProjectContext';
 import { aiService } from '../services/aiService';
 import { actionLabel, timeAgo, statusToPercent } from '../utils/helpers';
 import { PRIORITY } from '../utils/constants';
 import Avatar from '../components/ui/Avatar';
 import api from '../services/api';
-import {
-  Loader2, Sparkles, CheckCircle2, Clock, AlertTriangle,
-  BarChart3, Activity, Zap, X
-} from 'lucide-react';
-import toast from 'react-hot-toast';
-import ReactMarkdown from 'react-markdown';
 
-const STATUS_COLORS = {
-  backlog: '#9CA3AF', todo: '#60A5FA', 'in-progress': '#F97316', review: '#A78BFA', done: '#34D399',
+const STATUS_META = {
+  backlog:       { label: 'Backlog',     color: '#71717A' },
+  todo:          { label: 'To do',       color: '#3B82F6' },
+  'in-progress': { label: 'In progress', color: '#F97316' },
+  review:        { label: 'Review',      color: '#8B5CF6' },
+  done:          { label: 'Done',        color: '#10B981' },
 };
-const PRIORITY_COLORS = { low: '#60A5FA', medium: '#FBBF24', high: '#F97316', critical: '#EF4444' };
 
-const StatCard = ({ label, value, icon: Icon, color, sub }) => (
-  <div className="card p-5 flex items-start gap-4 hover:shadow-card-hover transition-shadow">
-    <div className={`w-11 h-11 rounded-xl flex items-center justify-center shrink-0 ${color}`}>
-      <Icon size={20} className="text-white" />
-    </div>
-    <div>
-      <p className="text-2xl font-bold text-gray-900 dark:text-white">{value}</p>
-      <p className="text-sm text-gray-500 dark:text-gray-400">{label}</p>
-      {sub && <p className="text-xs text-gray-400 mt-0.5">{sub}</p>}
-    </div>
-  </div>
-);
+const PRIORITY_COLORS = {
+  low: '#71717A',
+  medium: '#D97706',
+  high: '#F97316',
+  critical: '#DC2626',
+};
 
 const Dashboard = () => {
   const { issues, activeProject } = useProject();
@@ -56,12 +50,18 @@ const Dashboard = () => {
     progress: statusToPercent(issues),
   };
 
-  // Donut chart data
   const statusData = Object.entries(
-    issues.reduce((acc, i) => { acc[i.status] = (acc[i.status] || 0) + 1; return acc; }, {})
-  ).map(([name, value]) => ({ name, value }));
+    issues.reduce((acc, i) => {
+      acc[i.status] = (acc[i.status] || 0) + 1;
+      return acc;
+    }, {})
+  ).map(([key, value]) => ({
+    key,
+    name: STATUS_META[key]?.label || key,
+    value,
+    fill: STATUS_META[key]?.color || '#71717A',
+  }));
 
-  // Priority bar chart data
   const priorityData = ['low', 'medium', 'high', 'critical'].map((p) => ({
     name: PRIORITY[p].label,
     count: issues.filter((i) => i.priority === p).length,
@@ -69,7 +69,10 @@ const Dashboard = () => {
   }));
 
   const generateSprintSummary = async () => {
-    if (!activeProject?._id) { toast.error('Select a project first'); return; }
+    if (!activeProject?._id) {
+      toast.error('Select a project first.');
+      return;
+    }
     setSummaryLoading(true);
     setShowSummary(true);
     try {
@@ -85,139 +88,195 @@ const Dashboard = () => {
 
   if (!activeProject) {
     return (
-      <div className="flex flex-col items-center justify-center h-full gap-4 text-gray-400">
-        <BarChart3 size={48} className="text-gray-300" />
-        <p className="text-lg font-medium">No project selected</p>
-        <p className="text-sm">Create or select a project from the sidebar</p>
+      <div className="flex flex-col items-center justify-center h-full px-6 text-center">
+        <p className="font-display text-lg font-medium text-[#0C0C0E] dark:text-white">
+          No project selected
+        </p>
+        <p className="text-[13.5px] text-zinc-500 dark:text-zinc-400 mt-1 max-w-sm">
+          Choose a project from the sidebar or create one to track sprint progress and activity.
+        </p>
       </div>
     );
   }
 
   return (
-    <div className="p-6 space-y-6 max-w-7xl mx-auto">
+    <div className="p-5 sm:p-8 space-y-6 max-w-6xl mx-auto">
       {/* Header */}
-      <div className="flex items-center justify-between">
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-gray-900 dark:text-white">
-            {activeProject.icon} Dashboard
+          <h1 className="font-display text-2xl sm:text-[28px] font-medium text-[#0C0C0E] dark:text-white leading-tight">
+            {activeProject.name}
           </h1>
-          <p className="text-gray-500 dark:text-gray-400 text-sm mt-0.5">
-            {activeProject.name} · {activeProject.currentSprint?.name}
+          <p className="text-[13.5px] text-zinc-500 dark:text-zinc-400 mt-1">
+            {activeProject.currentSprint?.name || 'Active sprint'}
           </p>
         </div>
 
         <button
+          type="button"
           onClick={generateSprintSummary}
           disabled={summaryLoading}
-          className="btn-primary gap-2"
+          className="btn-primary self-start sm:self-auto"
         >
-          {summaryLoading
-            ? <><Loader2 size={15} className="animate-spin" /> Generating…</>
-            : <><Sparkles size={15} /> AI Sprint Summary</>
-          }
+          {summaryLoading ? (
+            <><Loader2 size={14} className="animate-spin" /> Summarizing sprint...</>
+          ) : (
+            <><Sparkles size={14} /> Summarize sprint</>
+          )}
         </button>
       </div>
 
-      {/* AI Sprint Summary Panel */}
+      {/* Unified hairline-divided metric strip + sprint bar */}
+      <section className="surface overflow-hidden">
+        <div className="grid grid-cols-2 lg:grid-cols-4 divide-y lg:divide-y-0 lg:divide-x divide-[#E4E4E7] dark:divide-[#26262B]">
+          {[
+            { label: 'Total issues', value: stats.total, detail: 'Across all columns' },
+            { label: 'Completed', value: stats.done, detail: `${stats.progress}% of sprint` },
+            { label: 'In progress', value: stats.inProgress, detail: 'Currently active' },
+            { label: 'Critical', value: stats.critical, detail: stats.critical ? 'Requires attention' : 'None open', accent: stats.critical > 0 },
+          ].map(({ label, value, detail, accent }) => (
+            <div key={label} className="p-5">
+              <p className="text-[12.5px] text-zinc-500 dark:text-zinc-400">{label}</p>
+              <p className={`font-display text-3xl font-medium tabular-nums mt-1.5 ${
+                accent ? 'text-red-600 dark:text-red-400' : 'text-[#0C0C0E] dark:text-white'
+              }`}>
+                {value}
+              </p>
+              <p className="text-xs text-zinc-400 dark:text-zinc-500 mt-1">{detail}</p>
+            </div>
+          ))}
+        </div>
+
+        <div className="px-5 py-3.5 border-t border-[#E4E4E7] dark:border-[#26262B] bg-zinc-50/70 dark:bg-[#111114]">
+          <div className="flex items-center justify-between text-xs mb-2">
+            <span className="text-zinc-600 dark:text-zinc-300 font-medium">Sprint completion</span>
+            <span className="tabular-nums text-zinc-500 dark:text-zinc-400">
+              {stats.done} of {stats.total} done ({stats.progress}%)
+            </span>
+          </div>
+          <div className="w-full h-1.5 bg-zinc-200 dark:bg-zinc-800 rounded-full overflow-hidden">
+            <div
+              className="h-full bg-[#F97316] rounded-full transition-all duration-500"
+              style={{ width: `${stats.progress}%` }}
+            />
+          </div>
+        </div>
+      </section>
+
+      {/* AI Sprint Summary */}
       {showSummary && (
-        <div className="card p-5 border-l-4 border-orbit-500 animate-slide-up">
+        <section className="surface p-5 border-l-2 border-l-[#F97316] animate-slide-up">
           <div className="flex items-center justify-between mb-3">
             <div className="flex items-center gap-2">
-              <Sparkles size={16} className="text-orbit-500" />
-              <span className="font-semibold text-gray-900 dark:text-white text-sm">AI Sprint Summary</span>
-              <span className="badge badge-purple text-[10px]">Gemini 1.5 Flash</span>
+              <Sparkles size={15} className="text-[#F97316]" />
+              <h2 className="font-display text-sm font-medium text-[#0C0C0E] dark:text-white">
+                Sprint summary
+              </h2>
+              <span className="text-xs text-zinc-400">Gemini AI</span>
             </div>
-            <button onClick={() => setShowSummary(false)} className="btn-icon w-6 h-6 text-gray-400">
+            <button
+              type="button"
+              onClick={() => setShowSummary(false)}
+              className="p-1 rounded text-zinc-400 hover:text-[#0C0C0E] dark:hover:text-white"
+              aria-label="Close summary"
+            >
               <X size={14} />
             </button>
           </div>
           {summaryLoading ? (
-            <div className="flex items-center gap-2 text-gray-400 py-4">
-              <Loader2 size={16} className="animate-spin" />
-              <span className="text-sm">Analyzing sprint data…</span>
+            <div className="flex items-center gap-2 text-zinc-500 py-3 text-[13.5px]">
+              <Loader2 size={14} className="animate-spin text-[#F97316]" />
+              <span>Analyzing sprint issues...</span>
             </div>
           ) : (
-            <div className="prose prose-sm dark:prose-invert max-w-none text-gray-700 dark:text-gray-300">
+            <div className="prose prose-sm dark:prose-invert max-w-none text-zinc-700 dark:text-zinc-300 leading-relaxed">
               <ReactMarkdown>{sprintSummary}</ReactMarkdown>
             </div>
           )}
-        </div>
+        </section>
       )}
 
-      {/* Stat cards */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <StatCard label="Total Issues" value={stats.total} icon={BarChart3} color="bg-blue-500" />
-        <StatCard label="Done" value={stats.done} icon={CheckCircle2} color="bg-emerald-500"
-          sub={`${stats.progress}% complete`} />
-        <StatCard label="In Progress" value={stats.inProgress} icon={Clock} color="bg-orbit-500" />
-        <StatCard label="Critical" value={stats.critical} icon={AlertTriangle} color="bg-red-500"
-          sub="Needs attention" />
-      </div>
-
-      {/* Sprint progress bar */}
-      <div className="card p-5">
-        <div className="flex items-center justify-between mb-3">
-          <div className="flex items-center gap-2">
-            <Zap size={16} className="text-orbit-500" />
-            <span className="font-semibold text-gray-900 dark:text-white text-sm">Sprint Progress</span>
-          </div>
-          <span className="text-sm font-bold text-orbit-600">{stats.progress}%</span>
-        </div>
-        <div className="w-full bg-gray-200 dark:bg-gray-700 rounded-full h-3 overflow-hidden">
-          <div
-            className="h-full bg-gradient-to-r from-orbit-500 to-orbit-400 rounded-full transition-all duration-700"
-            style={{ width: `${stats.progress}%` }}
-          />
-        </div>
-        <div className="flex items-center justify-between mt-2 text-xs text-gray-400">
-          <span>{stats.done} done</span>
-          <span>{stats.total - stats.done} remaining</span>
-        </div>
-      </div>
-
-      {/* Charts row */}
+      {/* Charts */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        {/* Donut chart */}
-        <div className="card p-5">
-          <h3 className="font-semibold text-gray-900 dark:text-white text-sm mb-4">Issues by Status</h3>
+        <section className="surface p-5">
+          <div className="flex items-baseline justify-between mb-4">
+            <h2 className="font-display text-[15px] font-medium text-[#0C0C0E] dark:text-white">
+              Status distribution
+            </h2>
+            <span className="text-xs text-zinc-400 tabular-nums">{stats.total} issues</span>
+          </div>
+
           {statusData.length === 0 ? (
-            <div className="h-48 flex items-center justify-center text-gray-400 text-sm">No issues yet</div>
+            <div className="h-48 flex items-center justify-center text-zinc-400 text-[13px]">
+              Create an issue on the board to see status counts.
+            </div>
           ) : (
-            <div className="flex items-center gap-4">
-              <ResponsiveContainer width="60%" height={180}>
+            <div className="flex flex-col sm:flex-row items-center gap-5">
+              <ResponsiveContainer width="55%" height={190}>
                 <PieChart>
-                  <Pie data={statusData} cx="50%" cy="50%" innerRadius={45} outerRadius={75} paddingAngle={3} dataKey="value">
+                  <Pie
+                    data={statusData}
+                    cx="50%"
+                    cy="50%"
+                    innerRadius={52}
+                    outerRadius={78}
+                    paddingAngle={2}
+                    dataKey="value"
+                    stroke="none"
+                  >
                     {statusData.map((entry) => (
-                      <Cell key={entry.name} fill={STATUS_COLORS[entry.name] || '#9CA3AF'} />
+                      <Cell key={entry.key} fill={entry.fill} />
                     ))}
                   </Pie>
-                  <Tooltip formatter={(v, n) => [v, n]} contentStyle={{ borderRadius: '8px', border: '1px solid #e5e7eb' }} />
+                  <Tooltip
+                    formatter={(v, n) => [v, n]}
+                    contentStyle={{
+                      borderRadius: '6px',
+                      border: '1px solid #E4E4E7',
+                      fontSize: '12px',
+                    }}
+                  />
                 </PieChart>
               </ResponsiveContainer>
-              <div className="flex-1 space-y-2">
+
+              <div className="flex-1 w-full space-y-2.5">
                 {statusData.map((d) => (
-                  <div key={d.name} className="flex items-center justify-between text-xs">
-                    <div className="flex items-center gap-1.5">
-                      <span className="w-2 h-2 rounded-full" style={{ backgroundColor: STATUS_COLORS[d.name] }} />
-                      <span className="text-gray-600 dark:text-gray-400 capitalize">{d.name.replace('-', ' ')}</span>
+                  <div key={d.key} className="flex items-center justify-between text-[13px]">
+                    <div className="flex items-center gap-2">
+                      <span className="w-2 h-2 rounded-full" style={{ backgroundColor: d.fill }} />
+                      <span className="text-zinc-600 dark:text-zinc-300">{d.name}</span>
                     </div>
-                    <span className="font-medium text-gray-900 dark:text-white">{d.value}</span>
+                    <span className="font-medium tabular-nums text-[#0C0C0E] dark:text-white">
+                      {d.value}
+                    </span>
                   </div>
                 ))}
               </div>
             </div>
           )}
-        </div>
+        </section>
 
-        {/* Priority bar chart */}
-        <div className="card p-5">
-          <h3 className="font-semibold text-gray-900 dark:text-white text-sm mb-4">Issues by Priority</h3>
-          <ResponsiveContainer width="100%" height={180}>
+        <section className="surface p-5">
+          <div className="flex items-baseline justify-between mb-4">
+            <h2 className="font-display text-[15px] font-medium text-[#0C0C0E] dark:text-white">
+              Priority breakdown
+            </h2>
+            <span className="text-xs text-zinc-400">Open and done</span>
+          </div>
+
+          <ResponsiveContainer width="100%" height={190}>
             <BarChart data={priorityData} barSize={28}>
-              <CartesianGrid strokeDasharray="3 3" stroke="#f0f0f0" />
-              <XAxis dataKey="name" tick={{ fontSize: 11 }} axisLine={false} tickLine={false} />
-              <YAxis tick={{ fontSize: 11 }} axisLine={false} tickLine={false} allowDecimals={false} />
-              <Tooltip contentStyle={{ borderRadius: '8px', border: '1px solid #e5e7eb', fontSize: '12px' }} />
+              <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="rgba(113,113,122,0.18)" />
+              <XAxis dataKey="name" tick={{ fontSize: 12, fill: '#71717A' }} axisLine={false} tickLine={false} />
+              <YAxis tick={{ fontSize: 12, fill: '#71717A' }} axisLine={false} tickLine={false} allowDecimals={false} width={28} />
+              <Tooltip
+                cursor={{ fill: 'rgba(113,113,122,0.08)' }}
+                contentStyle={{
+                  borderRadius: '6px',
+                  border: '1px solid #E4E4E7',
+                  fontSize: '12px',
+                }}
+              />
               <Bar dataKey="count" radius={[4, 4, 0, 0]}>
                 {priorityData.map((entry) => (
                   <Cell key={entry.name} fill={entry.fill} />
@@ -225,35 +284,38 @@ const Dashboard = () => {
               </Bar>
             </BarChart>
           </ResponsiveContainer>
-        </div>
+        </section>
       </div>
 
-      {/* Activity feed */}
-      <div className="card p-5">
-        <div className="flex items-center gap-2 mb-4">
-          <Activity size={16} className="text-orbit-500" />
-          <h3 className="font-semibold text-gray-900 dark:text-white text-sm">Recent Activity</h3>
+      {/* Activity ledger */}
+      <section className="surface overflow-hidden">
+        <div className="px-5 py-4 border-b border-[#E4E4E7] dark:border-[#26262B]">
+          <h2 className="font-display text-[15px] font-medium text-[#0C0C0E] dark:text-white">
+            Recent activity
+          </h2>
         </div>
 
         {activities.length === 0 ? (
-          <p className="text-sm text-gray-400 py-4 text-center">No activity yet</p>
+          <p className="text-[13px] text-zinc-400 px-5 py-8 text-center">
+            No activity recorded yet. Moves, comments, and new issues appear here.
+          </p>
         ) : (
-          <div className="space-y-3">
+          <div className="divide-y divide-[#E4E4E7] dark:divide-[#26262B]">
             {activities.map((act) => (
-              <div key={act._id} className="flex items-start gap-3 animate-fade-in">
+              <div key={act._id} className="flex items-center gap-3 px-5 py-3">
                 <Avatar name={act.user?.name} color={act.user?.avatarColor} size="sm" />
-                <div className="flex-1 min-w-0">
-                  <p className="text-sm text-gray-800 dark:text-gray-200">
-                    <span className="font-medium">{act.user?.name}</span>{' '}
-                    <span className="text-gray-500 dark:text-gray-400">{actionLabel(act.action, act.meta)}</span>
-                  </p>
-                  <p className="text-xs text-gray-400 mt-0.5">{timeAgo(act.createdAt)}</p>
-                </div>
+                <p className="flex-1 min-w-0 text-[13.5px] text-zinc-700 dark:text-zinc-300 truncate">
+                  <span className="font-medium text-[#0C0C0E] dark:text-white">{act.user?.name}</span>{' '}
+                  {actionLabel(act.action, act.meta)}
+                </p>
+                <span className="text-xs text-zinc-400 shrink-0 tabular-nums">
+                  {timeAgo(act.createdAt)}
+                </span>
               </div>
             ))}
           </div>
         )}
-      </div>
+      </section>
     </div>
   );
 };

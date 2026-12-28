@@ -1,22 +1,17 @@
 import { useEffect, useRef } from 'react';
 import { X } from 'lucide-react';
 
-/**
- * Modal — accessible, animated dialog with backdrop blur
- * Props: isOpen, onClose, title, children, size ('sm'|'md'|'lg'|'xl'|'full')
- */
 const sizeMap = {
   sm:   'max-w-sm',
   md:   'max-w-lg',
   lg:   'max-w-2xl',
   xl:   'max-w-4xl',
-  full: 'max-w-[90vw]',
+  full: 'max-w-[92vw]',
 };
 
 const Modal = ({ isOpen, onClose, title, children, size = 'md', hideClose = false }) => {
   const overlayRef = useRef(null);
 
-  // Close on Escape key
   useEffect(() => {
     if (!isOpen) return;
     const onKey = (e) => e.key === 'Escape' && onClose();
@@ -24,7 +19,6 @@ const Modal = ({ isOpen, onClose, title, children, size = 'md', hideClose = fals
     return () => document.removeEventListener('keydown', onKey);
   }, [isOpen, onClose]);
 
-  // Prevent body scroll
   useEffect(() => {
     if (isOpen) document.body.style.overflow = 'hidden';
     else document.body.style.overflow = '';
@@ -41,26 +35,30 @@ const Modal = ({ isOpen, onClose, title, children, size = 'md', hideClose = fals
         if (e.target === overlayRef.current) onClose();
       }}
     >
-      <div className={`modal-box ${sizeMap[size] || sizeMap.md} w-full max-h-[90vh] flex flex-col`}>
-        {/* Header */}
+      <div
+        role="dialog"
+        aria-modal="true"
+        className={`modal-box ${sizeMap[size] || sizeMap.md} w-full max-h-[90vh] flex flex-col`}
+      >
         {(title || !hideClose) && (
-          <div className="flex items-center justify-between px-6 py-4 border-b border-gray-200 dark:border-gray-700 shrink-0">
+          <div className="flex items-center justify-between px-6 py-4 border-b border-[#E4E4E7] dark:border-[#26262B] shrink-0">
             {title && (
-              <h2 className="text-lg font-semibold text-gray-900 dark:text-white">{title}</h2>
+              <h2 className="font-display text-base font-semibold text-[#0C0C0E] dark:text-white">
+                {title}
+              </h2>
             )}
             {!hideClose && (
               <button
                 onClick={onClose}
-                className="btn-icon text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 ml-auto"
-                aria-label="Close modal"
+                className="btn-icon p-1.5 text-zinc-400 hover:text-[#0C0C0E] dark:hover:text-white ml-auto"
+                aria-label="Close dialog"
               >
-                <X size={18} />
+                <X size={16} />
               </button>
             )}
           </div>
         )}
 
-        {/* Body */}
         <div className="flex-1 overflow-y-auto">{children}</div>
       </div>
     </div>

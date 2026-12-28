@@ -43,7 +43,7 @@ function formatClock(date) {
     month: 'short',
     year: 'numeric',
   });
-  return `${time}\u00A0 • \u00A0${day}`;
+  return `${day}, ${time}`;
 }
 
 function OrbitMark() {
@@ -213,7 +213,7 @@ const LandingPage = () => {
   };
 
   const primaryHref = user ? '/dashboard' : '/login';
-  const authLabel = user ? 'Open App' : 'Sign In';
+  const authLabel = user ? 'Open app' : 'Sign in';
 
   return (
     <main className={`orbit-landing${motionPending ? ' motion-pending' : ''}`}>
@@ -307,10 +307,10 @@ const LandingPage = () => {
           <div className="orbit-hero-content">
             <h1 className="orbit-hero-title">
               <span className="orbit-title-line line-one">
-                <span className="orbit-line-reveal">Keep Every Sprint</span>
+                <span className="orbit-line-reveal">Keep every sprint</span>
               </span>
               <span className="orbit-title-line line-two">
-                <span className="orbit-line-reveal">In Clear Motion.</span>
+                <span className="orbit-line-reveal">in clear motion.</span>
               </span>
             </h1>
 
@@ -323,7 +323,7 @@ const LandingPage = () => {
             </p>
 
             <Link className="orbit-primary-cta" to={primaryHref}>
-              <span className="orbit-cta-label">{user ? 'Dashboard' : 'Get Started'}</span>
+              <span className="orbit-cta-label">{user ? 'Dashboard' : 'Get started'}</span>
               <span className="orbit-arrow-box" aria-hidden="true">
                 <ArrowRight size={14} strokeWidth={2.2} />
               </span>
@@ -355,7 +355,7 @@ const LandingPage = () => {
               onClick={() => setDemoOpen(true)}
             >
               <span className="orbit-watch-dot" aria-hidden="true" />
-              Watch Demo
+              Watch demo
             </button>
           </article>
         </section>
@@ -375,7 +375,7 @@ const LandingPage = () => {
           <div className="orbit-modal-panel">
             <div className="orbit-modal-head">
               <div>
-                <p className="orbit-modal-eyebrow">Orbit Preview</p>
+                <p className="orbit-modal-eyebrow">Live preview</p>
                 <h2 className="orbit-modal-title" id="orbit-demo-title">
                   Launch a live demo workspace
                 </h2>

@@ -1,4 +1,19 @@
 import { useState, useEffect } from 'react';
+import {
+  Loader2,
+  Trash2,
+  Edit3,
+  Save,
+  X,
+  MessageSquare,
+  Calendar,
+  User,
+  Tag,
+  Clock,
+  Sparkles,
+} from 'lucide-react';
+import toast from 'react-hot-toast';
+import ReactMarkdown from 'react-markdown';
 import Modal from '../ui/Modal';
 import { useProject } from '../../context/ProjectContext';
 import { useAuth } from '../../context/AuthContext';
@@ -8,12 +23,12 @@ import { aiService } from '../../services/aiService';
 import api from '../../services/api';
 import { PRIORITY, ISSUE_TYPE, COLUMNS } from '../../utils/constants';
 import { timeAgo, formatDate } from '../../utils/helpers';
-import {
-  Loader2, Trash2, Edit3, Save, X,
-  MessageSquare, Calendar, User, Tag, Clock, Wand2
-} from 'lucide-react';
-import toast from 'react-hot-toast';
-import ReactMarkdown from 'react-markdown';
+
+const toDateInput = (value) => {
+  if (!value) return '';
+  const d = new Date(value);
+  return Number.isNaN(d.getTime()) ? '' : d.toISOString().slice(0, 10);
+};
 
 const IssueModal = ({ issue: initialIssue, onClose, onUpdated }) => {
   const { updateIssue, deleteIssue, activeProject } = useProject();
@@ -28,7 +43,7 @@ const IssueModal = ({ issue: initialIssue, onClose, onUpdated }) => {
     priority: initialIssue.priority,
     status: initialIssue.status,
     assignee: initialIssue.assignee?._id || '',
-    dueDate: initialIssue.dueDate ? formatDate(initialIssue.dueDate) : '',
+    dueDate: toDateInput(initialIssue.dueDate),
     labels: initialIssue.labels?.join(', ') || '',
   });
   const [comment, setComment] = useState('');
@@ -39,11 +54,10 @@ const IssueModal = ({ issue: initialIssue, onClose, onUpdated }) => {
   const [members, setMembers] = useState([]);
 
   useEffect(() => {
-    if (activeProject?._id) {
-      api.get(`/projects/${activeProject._id}`)
-        .then((r) => setMembers(r.data.project?.members?.map((m) => m.user) || []))
-        .catch(() => {});
-    }
+    if (!activeProject?._id) return;
+    api.get(`/projects/${activeProject._id}`)
+      .then((r) => setMembers(r.data.project?.members?.map((m) => m.user).filter(Boolean) || []))
+      .catch(() => {});
   }, [activeProject]);
 
   const handleSave = async () => {
@@ -51,6 +65,8 @@ const IssueModal = ({ issue: initialIssue, onClose, onUpdated }) => {
     try {
       const updated = await updateIssue(issue._id, {
         ...form,
+        assignee: form.assignee || null,
+        dueDate: form.dueDate || null,
         labels: form.labels.split(',').map((l) => l.trim()).filter(Boolean),
       });
       setIssue(updated);
@@ -65,7 +81,7 @@ const IssueModal = ({ issue: initialIssue, onClose, onUpdated }) => {
   };
 
   const handleDelete = async () => {
-    if (!window.confirm('Delete this issue? This cannot be undone.')) return;
+    if (!window.confirm('Delete this issue? This action cannot be undone.')) return;
     setDeleting(true);
     try {
       await deleteIssue(issue._id);
@@ -84,6 +100,7 @@ const IssueModal = ({ issue: initialIssue, onClose, onUpdated }) => {
       const res = await api.post(`/issues/${issue._id}/comments`, { text: comment });
       setIssue((prev) => ({ ...prev, comments: res.data.comments }));
       setComment('');
+      toast.success('Comment posted');
     } catch (err) {
       toast.error(err.message);
     } finally {
@@ -92,7 +109,10 @@ const IssueModal = ({ issue: initialIssue, onClose, onUpdated }) => {
   };
 
   const handleAIGenerate = async () => {
-    if (!form.title) { toast.error('Enter a title first'); return; }
+    if (!form.title.trim()) {
+      toast.error('Enter a title before drafting with AI.');
+      return;
+    }
     setAiLoading(true);
     try {
       const res = await aiService.generateTask(form.title, activeProject?._id);
@@ -103,7 +123,7 @@ const IssueModal = ({ issue: initialIssue, onClose, onUpdated }) => {
         priority: d.suggestedPriority || f.priority,
         labels: d.suggestedLabels?.join(', ') || f.labels,
       }));
-      toast.success('✨ AI filled in the details!');
+      toast.success('Details drafted with AI');
     } catch (err) {
       toast.error(err.message);
     } finally {
@@ -113,63 +133,77 @@ const IssueModal = ({ issue: initialIssue, onClose, onUpdated }) => {
 
   return (
     <Modal isOpen onClose={onClose} size="xl">
-      <div className="flex flex-col lg:flex-row divide-y lg:divide-y-0 lg:divide-x divide-gray-200 dark:divide-gray-700 max-h-[85vh]">
-        {/* Left: main content */}
-        <div className="flex-1 overflow-y-auto p-6 space-y-5">
-          {/* Issue ID + type */}
-          <div className="flex items-center gap-2">
-            <span className="text-xs font-mono text-gray-400">{issue.issueId}</span>
+      <div className="flex flex-col lg:flex-row divide-y lg:divide-y-0 lg:divide-x divide-[#E4E4E7] dark:divide-[#26262B] max-h-[85vh]">
+        {/* Left: issue content */}
+        <div className="flex-1 overflow-y-auto p-6 space-y-6">
+          <div className="flex items-center gap-3">
+            <span className="text-xs text-zinc-400 tabular-nums">{issue.issueId}</span>
             <TypeBadge type={issue.type} />
-            {issue.aiGenerated && <span className="badge badge-purple text-[10px]">✨ AI Generated</span>}
+            {issue.aiGenerated && (
+              <span className="inline-flex items-center gap-1 text-xs text-zinc-500 dark:text-zinc-400">
+                <Sparkles size={12} className="text-[#F97316]" />
+                AI drafted
+              </span>
+            )}
           </div>
 
-          {/* Title */}
           {editing ? (
             <input
-              className="input text-lg font-bold"
+              className="input font-display text-lg font-medium"
               value={form.title}
               onChange={(e) => setForm((f) => ({ ...f, title: e.target.value }))}
             />
           ) : (
-            <h2 className="text-xl font-bold text-gray-900 dark:text-white leading-snug">{issue.title}</h2>
+            <h2 className="font-display text-xl font-medium text-[#0C0C0E] dark:text-white leading-snug">
+              {issue.title}
+            </h2>
           )}
 
-          {/* AI generate button (in edit mode) */}
           {editing && (
-            <button onClick={handleAIGenerate} disabled={aiLoading} className="btn-secondary btn-sm ai-gradient">
-              {aiLoading ? <><Loader2 size={13} className="animate-spin" /> Generating…</> : <><Wand2 size={13} /> ✨ Generate with AI</>}
+            <button
+              type="button"
+              onClick={handleAIGenerate}
+              disabled={aiLoading}
+              className="btn-secondary btn-sm"
+            >
+              {aiLoading ? (
+                <><Loader2 size={13} className="animate-spin" /> Drafting...</>
+              ) : (
+                <><Sparkles size={13} className="text-[#F97316]" /> Draft with AI</>
+              )}
             </button>
           )}
 
           {/* Description */}
           <div>
-            <label className="label flex items-center gap-1.5"><Edit3 size={12} /> Description</label>
+            <label className="label">Description</label>
             {editing ? (
               <textarea
                 className="textarea"
                 rows={5}
                 value={form.description}
                 onChange={(e) => setForm((f) => ({ ...f, description: e.target.value }))}
-                placeholder="Describe the issue…"
+                placeholder="Describe context, goals, and expected behavior"
               />
             ) : (
-              <div className="prose prose-sm dark:prose-invert max-w-none text-gray-700 dark:text-gray-300 bg-gray-50 dark:bg-gray-800/50 rounded-lg p-3 min-h-[60px]">
-                {issue.description
-                  ? <ReactMarkdown>{issue.description}</ReactMarkdown>
-                  : <span className="text-gray-400 italic text-sm">No description</span>
-                }
+              <div className="prose prose-sm dark:prose-invert max-w-none text-zinc-700 dark:text-zinc-300 bg-zinc-50 dark:bg-[#111114] border border-[#E4E4E7] dark:border-[#242429] rounded-lg p-3.5 min-h-[64px]">
+                {issue.description ? (
+                  <ReactMarkdown>{issue.description}</ReactMarkdown>
+                ) : (
+                  <span className="text-zinc-400 text-[13px]">No description added yet.</span>
+                )}
               </div>
             )}
           </div>
 
-          {/* Acceptance criteria (if exists) */}
+          {/* Acceptance criteria */}
           {issue.acceptanceCriteria?.length > 0 && (
             <div>
-              <label className="label">Acceptance Criteria</label>
-              <ul className="space-y-1.5">
+              <label className="label">Acceptance criteria</label>
+              <ul className="space-y-1.5 border border-[#E4E4E7] dark:border-[#242429] rounded-lg p-3.5 bg-zinc-50/50 dark:bg-[#111114]">
                 {issue.acceptanceCriteria.map((c, i) => (
-                  <li key={i} className="flex items-start gap-2 text-sm text-gray-700 dark:text-gray-300">
-                    <span className="w-4 h-4 rounded-full bg-emerald-100 dark:bg-emerald-900/30 text-emerald-600 flex items-center justify-center text-[10px] font-bold shrink-0 mt-0.5">✓</span>
+                  <li key={i} className="flex items-start gap-2 text-[13px] text-zinc-700 dark:text-zinc-300">
+                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 mt-1.5 shrink-0" />
                     {c}
                   </li>
                 ))}
@@ -179,58 +213,79 @@ const IssueModal = ({ issue: initialIssue, onClose, onUpdated }) => {
 
           {/* Comments */}
           <div>
-            <label className="label flex items-center gap-1.5"><MessageSquare size={12} /> Comments ({issue.comments?.length || 0})</label>
+            <label className="label flex items-center gap-1.5">
+              <MessageSquare size={13} className="text-zinc-400" />
+              Comments ({issue.comments?.length || 0})
+            </label>
+
             <div className="space-y-3 mb-4">
               {(issue.comments || []).map((c) => (
-                <div key={c._id} className="flex gap-3 animate-fade-in">
+                <div key={c._id} className="flex gap-2.5">
                   <Avatar name={c.user?.name} color={c.user?.avatarColor} size="sm" />
-                  <div className="flex-1">
-                    <div className="bg-gray-50 dark:bg-gray-800 rounded-xl rounded-tl-sm px-3 py-2">
-                      <p className="text-xs font-semibold text-gray-700 dark:text-gray-300 mb-1">{c.user?.name}</p>
-                      <p className="text-sm text-gray-700 dark:text-gray-300">{c.text}</p>
+                  <div className="flex-1 min-w-0">
+                    <div className="flex items-baseline gap-2 mb-0.5">
+                      <span className="text-[13px] font-medium text-[#0C0C0E] dark:text-white">
+                        {c.user?.name}
+                      </span>
+                      <span className="text-[11px] text-zinc-400 tabular-nums">
+                        {timeAgo(c.createdAt)}
+                      </span>
                     </div>
-                    <p className="text-[10px] text-gray-400 mt-1 ml-1">{timeAgo(c.createdAt)}</p>
+                    <p className="text-[13px] text-zinc-700 dark:text-zinc-300 leading-relaxed">
+                      {c.text}
+                    </p>
                   </div>
                 </div>
               ))}
             </div>
 
-            {/* Add comment */}
-            <form onSubmit={handleComment} className="flex gap-2">
+            <form onSubmit={handleComment} className="flex items-center gap-2.5">
               <Avatar name={user?.name} color={user?.avatarColor} size="sm" />
-              <div className="flex-1 flex gap-2">
-                <input
-                  className="input flex-1 text-sm"
-                  placeholder="Add a comment…"
-                  value={comment}
-                  onChange={(e) => setComment(e.target.value)}
-                />
-                <button type="submit" disabled={commenting || !comment.trim()} className="btn-primary btn-sm px-3">
-                  {commenting ? <Loader2 size={13} className="animate-spin" /> : 'Post'}
-                </button>
-              </div>
+              <input
+                className="input flex-1"
+                placeholder="Write a comment"
+                value={comment}
+                onChange={(e) => setComment(e.target.value)}
+              />
+              <button type="submit" disabled={commenting || !comment.trim()} className="btn-primary btn-sm px-3.5">
+                {commenting ? <Loader2 size={13} className="animate-spin" /> : 'Post'}
+              </button>
             </form>
           </div>
         </div>
 
-        {/* Right: metadata panel */}
-        <div className="w-full lg:w-64 p-5 space-y-4 shrink-0 overflow-y-auto">
-          {/* Actions */}
+        {/* Right: metadata */}
+        <div className="w-full lg:w-64 p-5 space-y-4 shrink-0 overflow-y-auto bg-zinc-50/50 dark:bg-[#111114]">
           <div className="flex gap-2">
             {editing ? (
               <>
-                <button onClick={handleSave} disabled={saving} className="btn-primary btn-sm flex-1">
+                <button type="button" onClick={handleSave} disabled={saving} className="btn-primary btn-sm flex-1">
                   {saving ? <Loader2 size={13} className="animate-spin" /> : <Save size={13} />}
-                  Save
+                  Save changes
                 </button>
-                <button onClick={() => setEditing(false)} className="btn-ghost btn-sm"><X size={13} /></button>
+                <button
+                  type="button"
+                  onClick={() => setEditing(false)}
+                  className="btn-secondary btn-sm px-2"
+                  aria-label="Cancel editing"
+                >
+                  <X size={13} />
+                </button>
               </>
             ) : (
               <>
-                <button onClick={() => setEditing(true)} className="btn-secondary btn-sm flex-1">
-                  <Edit3 size={13} /> Edit
+                <button type="button" onClick={() => setEditing(true)} className="btn-secondary btn-sm flex-1">
+                  <Edit3 size={13} />
+                  Edit
                 </button>
-                <button onClick={handleDelete} disabled={deleting} className="btn-danger btn-sm btn-icon">
+                <button
+                  type="button"
+                  onClick={handleDelete}
+                  disabled={deleting}
+                  className="btn-secondary btn-sm px-2 text-red-600 hover:bg-red-50 dark:hover:bg-red-950/30"
+                  aria-label="Delete issue"
+                  title="Delete issue"
+                >
                   {deleting ? <Loader2 size={13} className="animate-spin" /> : <Trash2 size={13} />}
                 </button>
               </>
@@ -239,108 +294,151 @@ const IssueModal = ({ issue: initialIssue, onClose, onUpdated }) => {
 
           <div className="divider" />
 
-          {/* Status */}
           <div>
-            <label className="label text-xs">Status</label>
+            <label className="label text-xs text-zinc-500">Status</label>
             {editing ? (
-              <select className="select text-sm" value={form.status}
-                onChange={(e) => setForm((f) => ({ ...f, status: e.target.value }))}>
-                {COLUMNS.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}
-              </select>
-            ) : <StatusBadge status={issue.status} />}
-          </div>
-
-          {/* Priority */}
-          <div>
-            <label className="label text-xs">Priority</label>
-            {editing ? (
-              <select className="select text-sm" value={form.priority}
-                onChange={(e) => setForm((f) => ({ ...f, priority: e.target.value }))}>
-                {Object.keys(PRIORITY).map((p) => <option key={p} value={p}>{PRIORITY[p].label}</option>)}
-              </select>
-            ) : <PriorityBadge priority={issue.priority} />}
-          </div>
-
-          {/* Type */}
-          <div>
-            <label className="label text-xs">Type</label>
-            {editing ? (
-              <select className="select text-sm" value={form.type}
-                onChange={(e) => setForm((f) => ({ ...f, type: e.target.value }))}>
-                {Object.keys(ISSUE_TYPE).map((t) => <option key={t} value={t}>{ISSUE_TYPE[t].label}</option>)}
-              </select>
-            ) : <TypeBadge type={issue.type} />}
-          </div>
-
-          {/* Assignee */}
-          <div>
-            <label className="label text-xs flex items-center gap-1"><User size={11} /> Assignee</label>
-            {editing ? (
-              <select className="select text-sm" value={form.assignee}
-                onChange={(e) => setForm((f) => ({ ...f, assignee: e.target.value }))}>
-                <option value="">Unassigned</option>
-                {members.map((m) => m && <option key={m._id} value={m._id}>{m.name}</option>)}
+              <select
+                className="select text-[13px]"
+                value={form.status}
+                onChange={(e) => setForm((f) => ({ ...f, status: e.target.value }))}
+              >
+                {COLUMNS.map((c) => (
+                  <option key={c.id} value={c.id}>{c.label}</option>
+                ))}
               </select>
             ) : (
-              issue.assignee
-                ? <div className="flex items-center gap-2">
-                    <Avatar name={issue.assignee.name} color={issue.assignee.avatarColor} size="xs" />
-                    <span className="text-sm text-gray-700 dark:text-gray-300">{issue.assignee.name}</span>
-                  </div>
-                : <span className="text-sm text-gray-400">Unassigned</span>
+              <StatusBadge status={issue.status} />
             )}
           </div>
 
-          {/* Reporter */}
           <div>
-            <label className="label text-xs">Reporter</label>
+            <label className="label text-xs text-zinc-500">Priority</label>
+            {editing ? (
+              <select
+                className="select text-[13px]"
+                value={form.priority}
+                onChange={(e) => setForm((f) => ({ ...f, priority: e.target.value }))}
+              >
+                {Object.keys(PRIORITY).map((p) => (
+                  <option key={p} value={p}>{PRIORITY[p].label}</option>
+                ))}
+              </select>
+            ) : (
+              <PriorityBadge priority={issue.priority} />
+            )}
+          </div>
+
+          <div>
+            <label className="label text-xs text-zinc-500">Type</label>
+            {editing ? (
+              <select
+                className="select text-[13px]"
+                value={form.type}
+                onChange={(e) => setForm((f) => ({ ...f, type: e.target.value }))}
+              >
+                {Object.keys(ISSUE_TYPE).map((t) => (
+                  <option key={t} value={t}>{ISSUE_TYPE[t].label}</option>
+                ))}
+              </select>
+            ) : (
+              <TypeBadge type={issue.type} />
+            )}
+          </div>
+
+          <div>
+            <label className="label text-xs text-zinc-500 flex items-center gap-1">
+              <User size={11} />
+              Assignee
+            </label>
+            {editing ? (
+              <select
+                className="select text-[13px]"
+                value={form.assignee}
+                onChange={(e) => setForm((f) => ({ ...f, assignee: e.target.value }))}
+              >
+                <option value="">Unassigned</option>
+                {members.map((m) => (
+                  <option key={m._id} value={m._id}>{m.name}</option>
+                ))}
+              </select>
+            ) : issue.assignee ? (
+              <div className="flex items-center gap-2">
+                <Avatar name={issue.assignee.name} color={issue.assignee.avatarColor} size="xs" />
+                <span className="text-[13px] text-zinc-700 dark:text-zinc-300">
+                  {issue.assignee.name}
+                </span>
+              </div>
+            ) : (
+              <span className="text-[13px] text-zinc-400">Unassigned</span>
+            )}
+          </div>
+
+          <div>
+            <label className="label text-xs text-zinc-500">Reporter</label>
             <div className="flex items-center gap-2">
               <Avatar name={issue.reporter?.name} color={issue.reporter?.avatarColor} size="xs" />
-              <span className="text-sm text-gray-700 dark:text-gray-300">{issue.reporter?.name || 'Unknown'}</span>
+              <span className="text-[13px] text-zinc-700 dark:text-zinc-300">
+                {issue.reporter?.name || 'Unknown'}
+              </span>
             </div>
           </div>
 
-          {/* Due date */}
           <div>
-            <label className="label text-xs flex items-center gap-1"><Calendar size={11} /> Due Date</label>
+            <label className="label text-xs text-zinc-500 flex items-center gap-1">
+              <Calendar size={11} />
+              Due date
+            </label>
             {editing ? (
-              <input type="date" className="input text-sm" value={form.dueDate}
-                onChange={(e) => setForm((f) => ({ ...f, dueDate: e.target.value }))} />
+              <input
+                type="date"
+                className="input text-[13px]"
+                value={form.dueDate}
+                onChange={(e) => setForm((f) => ({ ...f, dueDate: e.target.value }))}
+              />
             ) : (
-              <span className="text-sm text-gray-700 dark:text-gray-300">
+              <span className="text-[13px] text-zinc-700 dark:text-zinc-300 tabular-nums">
                 {issue.dueDate ? formatDate(issue.dueDate) : 'Not set'}
               </span>
             )}
           </div>
 
-          {/* Labels */}
           <div>
-            <label className="label text-xs flex items-center gap-1"><Tag size={11} /> Labels</label>
+            <label className="label text-xs text-zinc-500 flex items-center gap-1">
+              <Tag size={11} />
+              Labels
+            </label>
             {editing ? (
-              <input className="input text-sm" placeholder="bug, frontend, …" value={form.labels}
-                onChange={(e) => setForm((f) => ({ ...f, labels: e.target.value }))} />
-            ) : (
-              <div className="flex flex-wrap gap-1">
-                {issue.labels?.length
-                  ? issue.labels.map((l) => (
-                      <span key={l} className="badge badge-gray text-[10px]">{l}</span>
-                    ))
-                  : <span className="text-sm text-gray-400">None</span>
-                }
+              <input
+                className="input text-[13px]"
+                placeholder="backend, auth"
+                value={form.labels}
+                onChange={(e) => setForm((f) => ({ ...f, labels: e.target.value }))}
+              />
+            ) : issue.labels?.length ? (
+              <div className="flex flex-wrap gap-1.5">
+                {issue.labels.map((l) => (
+                  <span
+                    key={l}
+                    className="text-[11px] px-2 py-0.5 rounded bg-zinc-200/70 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300"
+                  >
+                    {l}
+                  </span>
+                ))}
               </div>
+            ) : (
+              <span className="text-[13px] text-zinc-400">None</span>
             )}
           </div>
 
           <div className="divider" />
 
-          {/* Timestamps */}
-          <div className="space-y-1.5 text-xs text-gray-400">
-            <div className="flex items-center gap-1.5">
-              <Clock size={10} />
+          <div className="space-y-1.5 text-xs text-zinc-400">
+            <div className="flex items-center gap-1.5 tabular-nums">
+              <Clock size={11} />
               <span>Created {timeAgo(issue.createdAt)}</span>
             </div>
-            <div className="flex items-center gap-1.5">
-              <Clock size={10} />
+            <div className="flex items-center gap-1.5 tabular-nums">
+              <Clock size={11} />
               <span>Updated {timeAgo(issue.updatedAt)}</span>
             </div>
           </div>

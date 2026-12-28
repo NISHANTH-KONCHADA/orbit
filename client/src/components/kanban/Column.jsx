@@ -1,14 +1,14 @@
 import { useDroppable } from '@dnd-kit/core';
 import { SortableContext, verticalListSortingStrategy } from '@dnd-kit/sortable';
-import IssueCard from './IssueCard';
 import { Plus } from 'lucide-react';
+import IssueCard from './IssueCard';
 
 const COLUMN_COLORS = {
-  backlog:      'bg-gray-400',
-  todo:         'bg-blue-400',
-  'in-progress':'bg-orbit-500',
-  review:       'bg-purple-400',
-  done:         'bg-emerald-400',
+  backlog:       'bg-zinc-400',
+  todo:          'bg-blue-500',
+  'in-progress': 'bg-[#F97316]',
+  review:        'bg-violet-500',
+  done:          'bg-emerald-500',
 };
 
 const Column = ({ column, issues, onCardClick, onAddIssue }) => {
@@ -16,19 +16,21 @@ const Column = ({ column, issues, onCardClick, onAddIssue }) => {
   const issueIds = issues.map((i) => i._id);
 
   return (
-    <div className="flex flex-col w-72 shrink-0">
-      {/* Column header */}
-      <div className="flex items-center justify-between mb-3 px-1">
+    <div className="flex flex-col w-[276px] shrink-0 h-full">
+      {/* Header */}
+      <div className="flex items-center justify-between mb-2.5 px-1">
         <div className="flex items-center gap-2">
-          <div className={`w-2.5 h-2.5 rounded-full ${COLUMN_COLORS[column.id] || 'bg-gray-400'}`} />
-          <h3 className="text-sm font-semibold text-gray-700 dark:text-gray-300">{column.label}</h3>
-          <span className="text-xs bg-gray-100 dark:bg-gray-700 text-gray-500 dark:text-gray-400 px-2 py-0.5 rounded-full font-medium">
-            {issues.length}
-          </span>
+          <span className={`w-2 h-2 rounded-full ${COLUMN_COLORS[column.id] || 'bg-zinc-400'}`} />
+          <h2 className="font-display text-[13.5px] font-medium text-[#0C0C0E] dark:text-zinc-200">
+            {column.label}
+          </h2>
+          <span className="text-xs text-zinc-400 tabular-nums">{issues.length}</span>
         </div>
         <button
+          type="button"
           onClick={() => onAddIssue(column.id)}
-          className="btn-icon text-gray-400 hover:text-orbit-600 hover:bg-orbit-50 dark:hover:bg-orbit-900/20 w-7 h-7"
+          className="p-1 rounded text-zinc-400 hover:text-[#0C0C0E] dark:hover:text-white hover:bg-zinc-200/70 dark:hover:bg-[#1C1C21] transition-colors"
+          aria-label={`Add issue to ${column.label}`}
           title={`Add issue to ${column.label}`}
         >
           <Plus size={14} />
@@ -39,10 +41,10 @@ const Column = ({ column, issues, onCardClick, onAddIssue }) => {
       <div
         ref={setNodeRef}
         className={`
-          flex-1 min-h-[200px] rounded-xl p-2 space-y-2 transition-colors duration-150
+          flex-1 min-h-[160px] overflow-y-auto rounded-lg p-1.5 space-y-2 transition-colors duration-150
           ${isOver
-            ? 'bg-orbit-50 dark:bg-orbit-900/20 ring-2 ring-orbit-300 dark:ring-orbit-700'
-            : 'bg-gray-100/60 dark:bg-gray-800/40'
+            ? 'bg-orange-50/80 dark:bg-orange-500/10 ring-1 ring-[#F97316]/50'
+            : 'bg-zinc-100/70 dark:bg-[#111114]/80'
           }
         `}
       >
@@ -53,13 +55,14 @@ const Column = ({ column, issues, onCardClick, onAddIssue }) => {
         </SortableContext>
 
         {issues.length === 0 && (
-          <div
-            className="flex flex-col items-center justify-center h-24 text-center cursor-pointer rounded-lg border-2 border-dashed border-gray-300 dark:border-gray-600 hover:border-orbit-400 dark:hover:border-orbit-600 transition-colors"
+          <button
+            type="button"
             onClick={() => onAddIssue(column.id)}
+            className="w-full flex items-center justify-center gap-1.5 py-6 rounded-md border border-dashed border-zinc-300 dark:border-zinc-700 text-xs text-zinc-400 hover:text-[#0C0C0E] dark:hover:text-zinc-200 hover:border-zinc-400 dark:hover:border-zinc-500 transition-colors"
           >
-            <Plus size={16} className="text-gray-300 dark:text-gray-600 mb-1" />
-            <p className="text-xs text-gray-400 dark:text-gray-500">Add issue</p>
-          </div>
+            <Plus size={13} />
+            Add issue
+          </button>
         )}
       </div>
     </div>

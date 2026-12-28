@@ -1,70 +1,72 @@
+import { Link } from 'react-router-dom';
+import { Moon, Sun, Search, PanelLeftClose, PanelLeft, Menu } from 'lucide-react';
 import { useProject } from '../../context/ProjectContext';
-import { Moon, Sun, Bell, Search, PanelLeftClose, PanelLeft } from 'lucide-react';
 
-const Navbar = ({ darkMode, toggleDark, onToggleSidebar, sidebarCollapsed }) => {
+const Navbar = ({ darkMode, toggleDark, onToggleSidebar, sidebarCollapsed, onOpenMobileMenu }) => {
   const { activeProject } = useProject();
 
   return (
-    <header className="h-14 bg-white dark:bg-gray-900 border-b border-gray-200 dark:border-gray-700
-                       flex items-center justify-between px-4 shrink-0 z-10">
-      {/* Left: toggle + breadcrumb */}
-      <div className="flex items-center gap-3">
+    <header className="h-[52px] bg-white dark:bg-[#111114] border-b border-[#E4E4E7] dark:border-[#222227] flex items-center justify-between px-4 sm:px-5 shrink-0 z-10">
+      {/* Left: toggles + active project context */}
+      <div className="flex items-center gap-2.5 min-w-0">
         <button
-          onClick={onToggleSidebar}
-          className="btn-icon text-gray-500 hover:text-gray-900 dark:hover:text-white"
-          title="Toggle sidebar"
+          type="button"
+          onClick={onOpenMobileMenu}
+          className="md:hidden btn-icon p-1.5 text-zinc-500 hover:text-[#0C0C0E] dark:hover:text-white"
+          aria-label="Open menu"
         >
-          {sidebarCollapsed ? <PanelLeft size={18} /> : <PanelLeftClose size={18} />}
+          <Menu size={17} />
+        </button>
+
+        <button
+          type="button"
+          onClick={onToggleSidebar}
+          className="hidden md:inline-flex btn-icon p-1.5 text-zinc-500 hover:text-[#0C0C0E] dark:text-zinc-400 dark:hover:text-white"
+          aria-label={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+          title={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+        >
+          {sidebarCollapsed ? <PanelLeft size={16} /> : <PanelLeftClose size={16} />}
         </button>
 
         {activeProject && (
-          <div className="flex items-center gap-2 text-sm text-gray-500 dark:text-gray-400">
-            <span className="font-medium text-gray-900 dark:text-white">
-              {activeProject.icon} {activeProject.name}
+          <div className="flex items-center gap-2 min-w-0 text-[13.5px]">
+            <span className="h-4 w-px bg-[#E4E4E7] dark:bg-[#26262B] hidden sm:block" />
+            <span className="font-medium text-[#0C0C0E] dark:text-white truncate">
+              {activeProject.name}
             </span>
-            <span className="text-xs text-gray-400 font-mono bg-gray-100 dark:bg-gray-700 px-1.5 py-0.5 rounded">
+            <span className="text-xs text-zinc-400 tabular-nums shrink-0">
               {activeProject.key}
             </span>
           </div>
         )}
       </div>
 
-      {/* Right: search + notifications + dark mode */}
+      {/* Right: search link, sprint name, theme switch */}
       <div className="flex items-center gap-2">
-        {/* Search hint */}
-        <button
-          className="hidden sm:flex items-center gap-2 px-3 py-1.5 text-sm text-gray-400 dark:text-gray-500
-                     bg-gray-100 dark:bg-gray-800 rounded-lg hover:bg-gray-200 dark:hover:bg-gray-700
-                     transition-colors border border-gray-200 dark:border-gray-700"
-        >
-          <Search size={14} />
-          <span>Search issues...</span>
-          <kbd className="text-xs bg-white dark:bg-gray-700 border border-gray-300 dark:border-gray-600 px-1 rounded">⌘K</kbd>
-        </button>
-
-        {/* Dark mode toggle */}
-        <button
-          onClick={toggleDark}
-          className="btn-icon text-gray-500 hover:text-gray-900 dark:text-gray-400 dark:hover:text-white"
-          title={darkMode ? 'Light mode' : 'Dark mode'}
-          aria-label="Toggle dark mode"
-        >
-          {darkMode ? <Sun size={18} /> : <Moon size={18} />}
-        </button>
-
-        {/* Notification bell */}
-        <button className="btn-icon text-gray-500 dark:text-gray-400 relative">
-          <Bell size={18} />
-          <span className="absolute top-1 right-1 w-2 h-2 bg-orbit-500 rounded-full" />
-        </button>
-
-        {/* Sprint label */}
-        {activeProject?.currentSprint && (
-          <div className="hidden md:flex items-center gap-1 text-xs text-gray-500 dark:text-gray-400 bg-orbit-50 dark:bg-orbit-900/20 px-2 py-1 rounded-lg border border-orbit-200 dark:border-orbit-800">
-            <span className="w-1.5 h-1.5 rounded-full bg-orbit-500 animate-pulse" />
+        {activeProject?.currentSprint?.name && (
+          <span className="hidden lg:inline-flex items-center gap-1.5 text-xs text-zinc-500 dark:text-zinc-400 px-2.5 py-1 rounded-md border border-[#E4E4E7] dark:border-[#26262B]">
+            <span className="w-1.5 h-1.5 rounded-full bg-[#F97316]" />
             {activeProject.currentSprint.name}
-          </div>
+          </span>
         )}
+
+        <Link
+          to="/issues"
+          className="hidden sm:inline-flex items-center gap-2 px-2.5 py-1.5 rounded-md text-xs text-zinc-500 dark:text-zinc-400 border border-[#E4E4E7] dark:border-[#26262B] hover:border-zinc-300 dark:hover:border-zinc-600 hover:text-[#0C0C0E] dark:hover:text-white transition-colors"
+        >
+          <Search size={13} />
+          <span>Search issues</span>
+        </Link>
+
+        <button
+          type="button"
+          onClick={toggleDark}
+          className="btn-icon p-1.5 text-zinc-500 hover:text-[#0C0C0E] dark:text-zinc-400 dark:hover:text-white"
+          title={darkMode ? 'Switch to light mode' : 'Switch to dark mode'}
+          aria-label={darkMode ? 'Switch to light mode' : 'Switch to dark mode'}
+        >
+          {darkMode ? <Sun size={16} /> : <Moon size={16} />}
+        </button>
       </div>
     </header>
   );
